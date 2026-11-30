@@ -43,6 +43,7 @@
         <item>010062E01FE0C000</item>
         <item>01003D200BAA2000</item>
         <item>01006D0017F7A000</item>
+        <item>010012101468C000</item>
     </string-array>
 
     <style name="Widget.Eden.DualScreenBadge" parent="">
