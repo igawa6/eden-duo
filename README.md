@@ -63,6 +63,7 @@ Companions are separate, installable **`.dsmod.zip` packages**, one per game, so
 | 39 | [Pokémon Legends: Arceus](https://github.com/igawa6/eden-duo-companions#pokemon-legends-arceus) | `01001F5010DFA000` | 1.1.1 | 🗳️<br><a href="https://ko-fi.com/polls/5th-Poll-Next-Switch-Game-on-Eden-Duo-Y2S729BJ48"><img src="https://img.shields.io/badge/Poll_Winner-1ABC9C?style=flat-square&logo=ko-fi&logoColor=white" style="vertical-align: middle;" alt="Poll Winner"></a> |
 | 40 | [Xenoblade Chronicles X: Definitive Edition](https://github.com/igawa6/eden-duo-companions#xenoblade-chronicles-x-definitive-edition) | `0100453019AA8000` | 1.0.2 | 🥇<br><a href="https://ko-fi.com/Q5X32A9KIV"><img src="https://img.shields.io/badge/Pokemonlover-F16061?style=flat-square&logo=ko-fi&logoColor=white" style="vertical-align: middle;" alt="Pokemonlover"></a> |
 | 41 | [Pokémon Mystery Dungeon: Rescue Team DX](https://github.com/igawa6/eden-duo-companions#pokemon-mystery-dungeon-rescue-team-dx) | `01003D200BAA2000` | 1.0.0 | ⭐<br><a href="https://github.com/TorchicIsla"><img src="https://img.shields.io/badge/TorchicIsla-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="TorchicIsla"></a> |
+| 42 | [Mario & Luigi: Brothership](https://github.com/igawa6/eden-duo-companions#mario--luigi-brothership) | `01006D0017F7A000` | 1.0.1 | ⭐<br><img src="https://img.shields.io/badge/fabvx-5865F2?style=flat-square&logo=discord&logoColor=white" style="vertical-align: middle;" alt="fabvx"> |
 
 ⭐ Companion contributor. Big thanks for your mods creation!
 
