@@ -140,6 +140,8 @@ void ModRuntime::ShutdownGameModule() {
         module_asset_failed.clear();
         module_asset_completed.clear();
         module_asset_times.clear();
+        module_asset_other_asks.clear();
+        module_asset_other_overflow = false;
     }
     {
         // Shutdown-path writer of image_cache -- guarded for consistency even
