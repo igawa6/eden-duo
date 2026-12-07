@@ -171,11 +171,15 @@ TEST_CASE("DSMod runtime 26: zoom 1 renders exactly like no scale_bind",
     REQUIRE(Draw(outlined, Snap(1000)).Pixels() == Draw(outlined_plain, Snap(1000)).Pixels());
 }
 
-TEST_CASE("DSMod runtime 26: zoom 0 draws nothing", "[dsmod][runtime26][textscale]") {
-    for (const Widget& w : {LabelWidget(), ValueWidget(), ButtonWidget()}) {
+TEST_CASE("DSMod runtime 26: zoom 0 draws no text", "[dsmod][runtime26][textscale]") {
+    for (const Widget& w : {LabelWidget(), ValueWidget()}) {
         const Canvas c = Draw(w, Snap(0));
         REQUIRE(Ink(c)[2] == 0);
     }
+    // A Button keeps its frame; only the caption goes.
+    Widget frame_only = ButtonWidget();
+    frame_only.text.clear();
+    REQUIRE(Draw(ButtonWidget(), Snap(0)).Pixels() == Draw(frame_only, Snap(1000)).Pixels());
 }
 
 TEST_CASE("DSMod runtime 26: 1500 grows the ink 1.5x about the default pivot",
@@ -236,9 +240,17 @@ TEST_CASE("DSMod runtime 26: the dirty bound at 1500 holds every changed pixel",
             const StateSnapshot snapshot = Snap(milli);
             const auto ink = Ink(Draw(w, snapshot));
             REQUIRE(ink[2] > ink[0]);
-            const auto bound = WidgetPaintBounds(w, w.rect[0], w.rect[1], w.rect[2], w.rect[3],
+            auto bound = WidgetPaintBounds(w, w.rect[0], w.rect[1], w.rect[2], w.rect[3],
                                                  snapshot, manifest, nullptr, CanvasW, CanvasH);
             REQUIRE(bound[2] > 0);
+            // The redraw's box is the widget's own rect joined with this bound
+            // (WidgetEffectiveRect): a Button's frame lies in its rect, outside the text bound.
+            if (w.rect[2] > 0 && w.rect[3] > 0) {
+                const s32 x0 = std::min(bound[0], w.rect[0]), y0 = std::min(bound[1], w.rect[1]);
+                const s32 x1 = std::max(bound[0] + bound[2], w.rect[0] + w.rect[2]);
+                const s32 y1 = std::max(bound[1] + bound[3], w.rect[1] + w.rect[3]);
+                bound = {x0, y0, x1 - x0, y1 - y0};
+            }
             REQUIRE(ink[0] >= std::max(0, bound[0]));
             REQUIRE(ink[1] >= std::max(0, bound[1]));
             REQUIRE(ink[2] <= std::min(CanvasW, bound[0] + bound[2]));
