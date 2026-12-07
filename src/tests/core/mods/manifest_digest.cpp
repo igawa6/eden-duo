@@ -1144,6 +1144,7 @@ std::string DumpManifest(const Manifest& o) {
         F(haptics);
         F(nav);
         F(anim_hz);
+        F(redraw_log);
         if (!o.preload.empty()) { dd.out += std::format(" preload={}", o.preload.size()); }
         F(find_spec);
         F(trace_target);

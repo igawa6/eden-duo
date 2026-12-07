@@ -159,6 +159,10 @@ struct Manifest {
     NavConfig nav;
     /// Republish rate while an animation runs ("anim_hz": 60 = every tick, else the idle 30 Hz).
     u32 anim_hz{60};
+    /// Runtime 26 "redraw_log": 0 = off (default), 1 = one log line per published frame plus a 5 s
+    /// summary, 2 = also one line per dirty widget (mod_redraw_log.h). EDEN_DSMOD_REDRAW_LOG=1|2
+    /// forces it on in a dev-tools build.
+    u32 redraw_log{0};
     /// "preload" (runtime 22): picture sources decoded right after the package
     /// loads, behind the first page's own requests, so the pages that use them never pop them in.
     std::vector<std::string> preload;

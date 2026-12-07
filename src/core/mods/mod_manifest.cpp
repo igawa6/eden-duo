@@ -1542,6 +1542,12 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
     if (json.contains("anim_hz") && json.at("anim_hz").is_number()) {
         manifest.anim_hz = static_cast<u32>(std::clamp(json.at("anim_hz").get<f64>(), 1.0, 240.0));
     }
+    // Runtime 26: "redraw_log": 0 (default) / 1 / 2 -- the redraw log (mod_redraw_log.h). Anything
+    // that is not a number is 0; a number clamps to 0..2.
+    if (json.contains("redraw_log") && json.at("redraw_log").is_number()) {
+        manifest.redraw_log = static_cast<u32>(
+            std::clamp(json.at("redraw_log").get<f64>(), 0.0, static_cast<f64>(RedrawLogMaxLevel)));
+    }
     // "preload": picture sources to decode once the package is up (PumpNxAssets).
     if (json.contains("preload") && json.at("preload").is_array()) {
         for (const auto& p : json.at("preload")) {

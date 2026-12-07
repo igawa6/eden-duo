@@ -69,6 +69,7 @@
 #include "core/mods/mod_module.h"
 #include "core/mods/mod_nav.h"
 #include "core/mods/mod_persist.h"
+#include "core/mods/mod_redraw_log.h"
 #include "core/mods/mod_sources.h"
 #include "core/mods/mod_texture_readback.h"
 #include "core/mods/mod_types.h"
@@ -217,7 +218,11 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     Redraw log: manifest "redraw_log": 0 | 1 | 2 (EDEN_DSMOD_REDRAW_LOG=1|2 forces it on in
+///          a dev-tools build). 1: one "DSMod redraw <partial|full> reason=... draw_ms=..." line per
+///          published frame (page transitions included) and a summary every 5 s; 2: also one line
+///          per dirty widget (mod_redraw_log.h). Older runtimes ignore the key.
+inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
@@ -2108,7 +2113,20 @@ private:
         /// RenderPage sets `canvas_w`/`canvas_h`/`bg` itself off the worker's own target canvas,
         /// same as the synchronous path does off `canvas`.
         AuxDrawList draw_list;
+        /// Runtime 26: what the redraw log says about this frame (enabled = false when the log is
+        /// off: nothing is filled and the worker skips it). The worker adds the real draw time.
+        RedrawLogEntry log;
     };
+
+    /// Runtime 26: the redraw log. `redraw_log_level` is the manifest's "redraw_log" combined with
+    /// EDEN_DSMOD_REDRAW_LOG (EffectiveRedrawLogLevel), re-read by PublishUi each tick it can
+    /// publish (one compare). EmitRedrawLog is called from the redraw worker, the tick thread and
+    /// page transitions, so the summary window is behind its own mutex; only touched when on.
+    [[nodiscard]] u32 RedrawLogLevel() const;
+    void EmitRedrawLog(const RedrawLogEntry& entry);
+    std::mutex redraw_log_mutex;
+    RedrawLogSummary redraw_log_summary;                    ///< guarded by redraw_log_mutex
+    std::chrono::steady_clock::time_point redraw_log_window; ///< guarded by redraw_log_mutex
 
     /// Single-slot coalescing mailbox, modelled directly on this codebase's own
     /// `AuxRouting::haptic_thread`/`NxAssetState::worker` lazy-start jthread pattern. "Coalescing,
