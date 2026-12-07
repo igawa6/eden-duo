@@ -18,6 +18,8 @@ target_sources(core PRIVATE
     mods/mod_host_values.h
     mods/mod_expr.cpp
     mods/mod_expr.h
+    mods/mod_easing.h
+    mods/mod_ease.h
     mods/mod_state.cpp
     mods/mod_actions.cpp
     mods/mod_input.cpp
