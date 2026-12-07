@@ -44,6 +44,7 @@ Widget PreloadImage(const std::string& src) {
     w.type = WidgetType::Image;
     w.src = src;
     w.rect = {10, 10, 40, 40};
+    w.color = 0xFFFFFFFFu; // an Image's colour tints it (default 0xFFE6ECF2): keep the red exact
     w.hide_bind = "show";
     w.keep_min = 1; // hidden while "show" < 1
     w.preload = true;
