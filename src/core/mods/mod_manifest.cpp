@@ -525,7 +525,7 @@ void ParseDerived(const nlohmann::json& list, std::vector<DerivedPoint>& out) {
                             entry.expr, entry.expr_program->error);
             }
         }
-        // Runtime 26: "ease": "<source>" and "pulse": "<source>" (mod_ease.h) with "ms" (default
+        // Runtime 27: "ease": "<source>" and "pulse": "<source>" (mod_ease.h) with "ms" (default
         // 200), "easing" (default ease_out; linear / ease_in / ease_out / ease_in_out / back_out)
         // and, for a pulse, "from" (1000), "peak" (1150) and "peak_at" (0..1, default 0.4).
         // "floor" / "round" above apply to the published value.
@@ -709,7 +709,7 @@ Easing ParseEasing(const nlohmann::json& j, const char* key, Easing fallback) {
     if (text == "ease_in_out") {
         return Easing::EaseInOut;
     }
-    // Runtime 26: overshoots the end once and settles (an older runtime warns and keeps the
+    // Runtime 27: overshoots the end once and settles (an older runtime warns and keeps the
     // fallback).
     if (text == "back_out") {
         return Easing::BackOut;
@@ -3087,7 +3087,7 @@ void ModRuntime::ReloadManifest() {
     }
     derived_index.clear();
     derived_held.clear();
-    derived_ease.clear(); // runtime 26: ease / pulse state belongs to the old manifest
+    derived_ease.clear(); // runtime 27: ease / pulse state belongs to the old manifest
     derived_motion = false;
     // Caches keyed by the old manifest's objects or its symbols.
     text_scan_cache.clear();

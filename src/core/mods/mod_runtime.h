@@ -218,14 +218,15 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-///   26     Eased values: derived entries {"ease": "<source>", "ms", "easing"} (the shown value
+///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   27     Eased values: derived entries {"ease": "<source>", "ms", "easing"} (the shown value
 ///          moves to a changed source over ms; first sight jumps) and {"pulse": "<source>", "ms",
 ///          "from", "peak", "peak_at", "easing"} (rests at from, one up-and-back per change), both
 ///          on real time (mod_ease.h); "back_out" joins the easing names. A Bar reads the float
 ///          form of a bind that an ease / pulse publishes (sub-unit fill steps), and a moving
 ///          ease / pulse keeps the page republishing at anim_hz. Older runtimes read the keys as
 ///          an empty terms entry (publishes 0).
-inline constexpr u32 DualScreenRuntimeVersion = 26;
+inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
@@ -1459,7 +1460,7 @@ private:
     /// "view_custom:...") are recomputed; every other one would republish its first-pass value.
     void EvaluateDerived(StateSnapshot& snapshot, bool volatile_only = false); // mod_state.cpp
     std::unordered_map<std::string, f64> derived_held; ///< hold_last_nonzero memory
-    /// Runtime 26: per ease / pulse entry state (mod_ease.h), by derived name; ReloadManifest
+    /// Runtime 27: per ease / pulse entry state (mod_ease.h), by derived name; ReloadManifest
     /// clears it. `derived_motion`: some ease / pulse was still moving (or settled) in the last
     /// EvaluateDerived, which keeps PublishUi republishing at anim_hz.
     std::unordered_map<std::string, EaseState> derived_ease;

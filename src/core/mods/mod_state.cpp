@@ -624,7 +624,7 @@ void ModRuntime::SampleState(StateSnapshot& out) {
 void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
     const auto& list = manifest.derived;
     if (!volatile_only) {
-        derived_motion = false; // runtime 26: set again below while an ease / pulse is moving
+        derived_motion = false; // runtime 27: set again below while an ease / pulse is moving
     }
     if (list.empty()) {
         return;
@@ -679,7 +679,7 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
                         wait = wait || waits(ref);
                     }
                 } else if (d.IsMotion()) {
-                    // Runtime 26: an ease / pulse waits for its source.
+                    // Runtime 27: an ease / pulse waits for its source.
                     wait = waits(d.ease_source.empty() ? d.pulse_source : d.ease_source);
                 } else {
                     for (const auto& term : d.terms) {
@@ -922,7 +922,7 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
                 continue;
             }
             if (d.IsMotion()) {
-                // Runtime 26: eased / pulsed copy of a source, stepped on real time (mod_ease.h).
+                // Runtime 27: eased / pulsed copy of a source, stepped on real time (mod_ease.h).
                 // The state is keyed by name like derived_held and cleared by ReloadManifest.
                 if (!motion_now) {
                     motion_now = std::chrono::steady_clock::now();

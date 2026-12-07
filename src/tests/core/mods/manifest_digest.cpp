@@ -1314,7 +1314,7 @@ void CheckLayouts() {
         {"ArrayFind", sizeof(ArrayFind), 32},
         {"PlayerFind", sizeof(PlayerFind), 24},
         {"TextScan", sizeof(TextScan), 32},
-        {"DerivedPoint", sizeof(DerivedPoint), 664}, // runtime 26: ease_source, pulse_source, motion_ms/_easing, pulse_from/_peak/_peak_at
+        {"DerivedPoint", sizeof(DerivedPoint), 664}, // runtime 27: ease_source, pulse_source, motion_ms/_easing, pulse_from/_peak/_peak_at
         {"DerivedPoint::CmpOperand", sizeof(DerivedPoint::CmpOperand), 48},
         {"MapRoom", sizeof(MapRoom), 80},
         {"MapArea", sizeof(MapArea), 320},

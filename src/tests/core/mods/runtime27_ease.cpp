@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 igawa6
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runtime 26 eased values: the derived "ease" and "pulse" forms (mod_ease.h, driven here with
+// Runtime 27 eased values: the derived "ease" and "pulse" forms (mod_ease.h, driven here with
 // explicit time points, no ModRuntime and no real clock) and a Bar drawn from the float form of its
 // bind.
 #include <chrono>
@@ -87,8 +87,8 @@ s32 BarFill(const Manifest& manifest, const StateSnapshot& snapshot) {
 }
 } // namespace
 
-TEST_CASE("DSMod runtime 26: ease and pulse entries parse, plain derived entries are untouched",
-          "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: ease and pulse entries parse, plain derived entries are untouched",
+          "[dsmod][runtime27][ease]") {
     const auto json = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[]}],
         "derived":[
           {"name":"a","ease":"src","ms":280,"easing":"ease_in_out","round":true},
@@ -123,7 +123,7 @@ TEST_CASE("DSMod runtime 26: ease and pulse entries parse, plain derived entries
     REQUIRE_FALSE(IsMotionDerived(m.derived, "src"));
 }
 
-TEST_CASE("DSMod runtime 26: ease jumps on first sight", "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: ease jumps on first sight", "[dsmod][runtime27][ease]") {
     const DerivedPoint d = EaseEntry(200);
     EaseState st;
     REQUIRE(Step(st, 40.0, 0, d) == Approx(40.0));
@@ -132,8 +132,8 @@ TEST_CASE("DSMod runtime 26: ease jumps on first sight", "[dsmod][runtime26][eas
     REQUIRE_FALSE(st.moving);
 }
 
-TEST_CASE("DSMod runtime 26: ease moves monotonically from old to new over ms",
-          "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: ease moves monotonically from old to new over ms",
+          "[dsmod][runtime27][ease]") {
     SECTION("linear: midpoint is the middle") {
         const DerivedPoint d = EaseEntry(200, Easing::Linear);
         EaseState st;
@@ -182,8 +182,8 @@ TEST_CASE("DSMod runtime 26: ease moves monotonically from old to new over ms",
     }
 }
 
-TEST_CASE("DSMod runtime 26: a change mid-move restarts from the shown value",
-          "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: a change mid-move restarts from the shown value",
+          "[dsmod][runtime27][ease]") {
     const DerivedPoint d = EaseEntry(100, Easing::Linear);
     EaseState st;
     Step(st, 0.0, 0, d);
@@ -195,8 +195,8 @@ TEST_CASE("DSMod runtime 26: a change mid-move restarts from the shown value",
     REQUIRE(Step(st, 200.0, 160, d) == Approx(200.0));
 }
 
-TEST_CASE("DSMod runtime 26: a missing source then its return is a jump",
-          "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: a missing source then its return is a jump",
+          "[dsmod][runtime27][ease]") {
     const DerivedPoint d = EaseEntry(100, Easing::Linear);
     EaseState st;
     Step(st, 0.0, 0, d);
@@ -209,8 +209,8 @@ TEST_CASE("DSMod runtime 26: a missing source then its return is a jump",
     REQUIRE(Step(st, 70.0, 90, d) == Approx(70.0));
 }
 
-TEST_CASE("DSMod runtime 26: round and floor apply to the published value",
-          "[dsmod][runtime26][ease]") {
+TEST_CASE("DSMod runtime 27: round and floor apply to the published value",
+          "[dsmod][runtime27][ease]") {
     DerivedPoint d = EaseEntry(100, Easing::Linear);
     d.round = true;
     EaseState a;
@@ -231,8 +231,8 @@ TEST_CASE("DSMod runtime 26: round and floor apply to the published value",
     REQUIRE(Step(c, 4.7, 0, d) == Approx(4.0));
 }
 
-TEST_CASE("DSMod runtime 26: pulse rests, peaks at peak_at, returns to from at ms",
-          "[dsmod][runtime26][pulse]") {
+TEST_CASE("DSMod runtime 27: pulse rests, peaks at peak_at, returns to from at ms",
+          "[dsmod][runtime27][pulse]") {
     const DerivedPoint d = PulseEntry();
     EaseState st;
     // First sight: no pulse.
@@ -256,8 +256,8 @@ TEST_CASE("DSMod runtime 26: pulse rests, peaks at peak_at, returns to from at m
     REQUIRE_FALSE(st.moving);
 }
 
-TEST_CASE("DSMod runtime 26: a pulse with a missing source publishes from",
-          "[dsmod][runtime26][pulse]") {
+TEST_CASE("DSMod runtime 27: a pulse with a missing source publishes from",
+          "[dsmod][runtime27][pulse]") {
     const DerivedPoint d = PulseEntry();
     EaseState st;
     Pulse(st, 1.0, 0, d);
@@ -269,8 +269,8 @@ TEST_CASE("DSMod runtime 26: a pulse with a missing source publishes from",
     REQUIRE_FALSE(st.moving);
 }
 
-TEST_CASE("DSMod runtime 26: a Bar fills by the float form of an eased bind",
-          "[dsmod][runtime26][ease][bar]") {
+TEST_CASE("DSMod runtime 27: a Bar fills by the float form of an eased bind",
+          "[dsmod][runtime27][ease][bar]") {
     Manifest plain;
     Manifest eased;
     DerivedPoint d = EaseEntry(200);
@@ -301,8 +301,8 @@ TEST_CASE("DSMod runtime 26: a Bar fills by the float form of an eased bind",
     REQUIRE(BarFill(plain, at62) == fill62);
 }
 
-TEST_CASE("DSMod runtime 26: an eased Bar clamps to the bar",
-          "[dsmod][runtime26][ease][bar]") {
+TEST_CASE("DSMod runtime 27: an eased Bar clamps to the bar",
+          "[dsmod][runtime27][ease][bar]") {
     Manifest eased;
     DerivedPoint d = EaseEntry(200);
     d.name = "bar.eased";

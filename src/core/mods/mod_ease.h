@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 igawa6
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Runtime 26 eased values: the pure math of the derived "ease" and "pulse" forms. No ModRuntime,
+// Runtime 27 eased values: the pure math of the derived "ease" and "pulse" forms. No ModRuntime,
 // no clock reads (the caller passes `now`), so tests drive time directly. ModRuntime::
 // EvaluateDerived (mod_state.cpp) keeps one EaseState per entry, steps it with the steady clock,
 // and publishes the result like any derived value.

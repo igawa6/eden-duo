@@ -564,7 +564,7 @@ void DrawBar(const WidgetDrawContext& ctx) {
     canvas.FillRect(x, y, rw, rh, widget.bg);
     const s64 span = maximum > 0 ? maximum : 1;
     const s64 clamped = std::clamp<s64>(value, 0, span);
-    // Runtime 26: a Bar bound to an ease/pulse derived value fills by the float form (sub-unit
+    // Runtime 27: a Bar bound to an ease/pulse derived value fills by the float form (sub-unit
     // steps): px = rw * value / span, truncated like the int path. Every other Bar has no
     // value_exact and takes the integer path unchanged.
     const auto fill_px = [&](s32 length) -> s32 {
@@ -1405,7 +1405,7 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
             canvas.SetClip(widget_clip[0], widget_clip[1], widget_clip[2], widget_clip[3]);
             canvas.SetLayerOpacity(widget_alpha);
         }
-        // Runtime 26: a Bar bound to an ease/pulse derived value reads the float form of its bind
+        // Runtime 27: a Bar bound to an ease/pulse derived value reads the float form of its bind
         // (see DrawBar); any other widget or bind leaves it empty.
         std::optional<f64> value_exact;
         if (widget.type == WidgetType::Bar && !widget.bind.empty() && !manifest.derived.empty() &&

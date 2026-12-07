@@ -233,11 +233,11 @@ struct DerivedPoint {
     /// load. A program that failed to compile publishes 0. Null program = not an expr entry.
     std::string expr;
     std::shared_ptr<const ExprProgram> expr_program;
-    /// Runtime 26 ease form ("ease": "<source>"): follows the source, moving from the value shown
+    /// Runtime 27 ease form ("ease": "<source>"): follows the source, moving from the value shown
     /// to a changed source over `motion_ms` with `motion_easing` (EaseStep, mod_ease.h). Empty = not
     /// an ease entry. floor / round apply to the published value.
     std::string ease_source;
-    /// Runtime 26 pulse form ("pulse": "<source>"): publishes `pulse_from` at rest and, when the
+    /// Runtime 27 pulse form ("pulse": "<source>"): publishes `pulse_from` at rest and, when the
     /// source changes (not on first sight), goes to `pulse_peak` over the first `pulse_peak_at` of
     /// `motion_ms` (motion_easing) and back over the rest (ease_in_out). Empty = not a pulse entry.
     std::string pulse_source;
