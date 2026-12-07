@@ -217,7 +217,13 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   27     Text scale: "scale_bind" (x1000, 1000 = 1x, clamped 0..16x) and "pivot" on a label,
+///          value or button caption (Canvas::SetTextZoom: every glyph rect, outline offset, rise,
+///          inline icon and built-in font cell is scaled about the pivot, the atlas sampled at
+///          the zoomed size; default pivot = the middle of the drawn text). Older runtimes draw
+///          the text at its normal size.
+inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished

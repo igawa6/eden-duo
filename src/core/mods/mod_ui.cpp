@@ -401,6 +401,30 @@ void DrawRect(const WidgetDrawContext& ctx) {
     }
 }
 
+/// Runtime 27: the text zoom of a Label / Value / Button for this frame (scale_bind, about the
+/// widget's `pivot` from its rect's top-left, else the middle of the drawn text box
+/// {left, top, w, h}). A zoom of 1 leaves the canvas as it was; RenderPage resets it after the
+/// widget.
+void BeginTextZoom(const WidgetDrawContext& ctx, s32 left, s32 top, s32 w, s32 h) {
+    const float zoom = WidgetTextZoom(ctx.widget, &ctx.snapshot);
+    if (zoom == 1.0f) {
+        return;
+    }
+    float px = static_cast<float>(left) + static_cast<float>(w) * 0.5f;
+    float py = static_cast<float>(top) + static_cast<float>(h) * 0.5f;
+    if (ctx.widget.has_pivot) {
+        px = static_cast<float>(ctx.x) + ctx.widget.pivot[0];
+        py = static_cast<float>(ctx.y) + ctx.widget.pivot[1];
+    }
+    ctx.canvas.SetTextZoom(zoom, px, py);
+}
+
+/// The left edge of text drawn at `anchor_x` with `align` (0 left, 1 centred, 2 right), as
+/// DrawTextAligned places it.
+s32 AlignedLeft(s32 anchor_x, s32 text_w, s32 align) {
+    return align == 1 ? anchor_x - text_w / 2 : align == 2 ? anchor_x - text_w : anchor_x;
+}
+
 /// WidgetType::Label: text picked by value, by key, from a string point or literal.
 void DrawLabel(const WidgetDrawContext& ctx) {
     Canvas& canvas = ctx.canvas;
@@ -464,9 +488,27 @@ void DrawLabel(const WidgetDrawContext& ctx) {
         ty += (widget.text_center_h - height) / 2;
     }
     if (widget.wrap_width > 0 || shown->find('\n') != std::string::npos) {
+        if (!widget.scale_bind.empty()) {
+            // Runtime 27: the block's box (its widest line, all lines) for the default pivot.
+            const auto& lines =
+                canvas.LayoutLines(*shown, scale, widget.wrap_width, widget.max_lines);
+            s32 widest = 0;
+            for (const auto& line : lines) {
+                widest = std::max(widest, canvas.MeasureText(line, scale));
+            }
+            const s32 pitch = scale * 5 + (widget.line_gap >= 0 ? widget.line_gap : scale * 3);
+            const s32 height =
+                scale * 5 + std::max<s32>(0, static_cast<s32>(lines.size()) - 1) * pitch;
+            BeginTextZoom(ctx, AlignedLeft(tx, widest, widget.align), ty, widest, height);
+        }
         canvas.DrawTextBlock(tx, ty, *shown, scale, widget.color, widget.align, widget.wrap_width,
                              widget.max_lines, widget.line_gap);
     } else {
+        if (!widget.scale_bind.empty()) {
+            // Runtime 27: the measured line's box.
+            const s32 w = canvas.MeasureText(*shown, scale);
+            BeginTextZoom(ctx, AlignedLeft(tx, w, widget.align), ty, w, scale * 5);
+        }
         canvas.DrawTextAligned(tx, ty, *shown, scale, widget.color, widget.align);
     }
     canvas.SetOutlineCopy(false);
@@ -539,10 +581,19 @@ void DrawValue(const WidgetDrawContext& ctx) {
         ty += (widget.text_center_h - widget.text_scale * 5) / 2;
     }
     if (widget.suffix.empty()) {
+        if (!widget.scale_bind.empty()) {
+            // Runtime 27: the measured line's box.
+            const s32 w = canvas.MeasureText(buf, widget.text_scale);
+            BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
+        }
         canvas.DrawTextAligned(x, ty, buf, widget.text_scale, widget.color, widget.align);
     } else {
-        canvas.DrawTextAligned(x, ty, std::string{buf} + widget.suffix, widget.text_scale,
-                               widget.color, widget.align);
+        const std::string line = std::string{buf} + widget.suffix;
+        if (!widget.scale_bind.empty()) {
+            const s32 w = canvas.MeasureText(line, widget.text_scale);
+            BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
+        }
+        canvas.DrawTextAligned(x, ty, line, widget.text_scale, widget.color, widget.align);
     }
     canvas.SetIconSilhouette(false);
     canvas.SetOutlineCopy(false);
@@ -782,10 +833,21 @@ void DrawButton(const WidgetDrawContext& ctx) {
         canvas.FillRect(x, y, rw, rh, widget.bg);
         canvas.FrameRect(x, y, rw, rh, border, widget.color);
     }
+    // Runtime 27: the caption zooms about its own middle (or `pivot`); the box and border stay.
+    const s32 caption_w =
+        widget.scale_bind.empty() ? 0 : canvas.MeasureText(widget.text, widget.text_scale);
     if (widget.align == 1) {
-        canvas.DrawTextAligned(x + rw / 2, y + (rh - widget.text_scale * 5) / 2, widget.text,
-                               widget.text_scale, widget.color, 1);
+        const s32 cy = y + (rh - widget.text_scale * 5) / 2;
+        if (!widget.scale_bind.empty()) {
+            BeginTextZoom(ctx, AlignedLeft(x + rw / 2, caption_w, 1), cy, caption_w,
+                          widget.text_scale * 5);
+        }
+        canvas.DrawTextAligned(x + rw / 2, cy, widget.text, widget.text_scale, widget.color, 1);
     } else {
+        if (!widget.scale_bind.empty()) {
+            BeginTextZoom(ctx, x + widget.text_inset, y + widget.text_inset, caption_w,
+                          widget.text_scale * 5);
+        }
         canvas.DrawText(x + widget.text_inset, y + widget.text_inset, widget.text,
                         widget.text_scale, widget.color);
     }
@@ -1452,6 +1514,7 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
         }
         canvas.SetTextEffects(0, 0, 0.0f);
         canvas.SetTextSlant(0.0f);
+        canvas.SetTextZoom(1.0f, 0.0f, 0.0f); // runtime 27
         if (own_clip) {
             canvas.SetClip(frame_clip[0], frame_clip[1], frame_clip[2], frame_clip[3]);
             canvas.SetLayerOpacity(1.0f);

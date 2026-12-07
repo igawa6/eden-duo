@@ -63,6 +63,20 @@ ImageTransform WidgetImageTransform(const Widget& widget, s32 rw, s32 rh,
     return t;
 }
 
+float WidgetTextZoom(const Widget& widget, const StateSnapshot* snapshot) {
+    // Runtime 27: scale_bind (x1000, clamped 0..16x) on a text widget's caption.
+    if ((widget.type != WidgetType::Label && widget.type != WidgetType::Value &&
+         widget.type != WidgetType::Button) ||
+        widget.scale_bind.empty() || snapshot == nullptr) {
+        return 1.0f;
+    }
+    if (const auto milli = SnapshotNumber(*snapshot, widget.scale_bind);
+        milli.has_value() && std::isfinite(*milli)) {
+        return static_cast<float>(std::clamp(*milli / 1000.0, 0.0, 16.0));
+    }
+    return 1.0f;
+}
+
 std::array<s32, 4> TransformedImageBounds(s32 x, s32 y, s32 rw, s32 rh, float degrees, float scale,
                                           float pivot_x, float pivot_y) {
     const float ax = static_cast<float>(x) + pivot_x, ay = static_cast<float>(y) + pivot_y;
@@ -182,6 +196,7 @@ std::array<s32, 4> WidgetTextBounds(const Widget& widget, s32 x, s32 y, s32 rw, 
     // anchor; one still on its declared rect (no measuring scope) may grow a box around the
     // text: widen by everything that box can add.
     const std::array<s32, 4> auto_rect{x, y, rw, rh};
+    const s32 rect_x = x, rect_y = y; // the rect's own origin (an explicit text pivot is from it)
     if (widget.auto_box && widget.type == WidgetType::Label) {
         const auto anchor = AutoBoxTextAnchor(widget, x, y, rw);
         x = anchor[0];
@@ -359,7 +374,62 @@ std::array<s32, 4> WidgetTextBounds(const Widget& widget, s32 x, s32 y, s32 rw, 
                        std::max<s64>(widget.text_center_h, static_cast<s64>(lines - 1) * pitch) +
                        static_cast<s64>(std::ceil(below));
     const s32 bottom_c = static_cast<s32>(std::min<s64>(bottom, static_cast<s64>(canvas_h) + 1));
-    return with_auto_box({x0 - pad, top, width + 2 * pad + 2, std::max(1, bottom_c - top)});
+    std::array<s32, 4> bound{x0 - pad, top, width + 2 * pad + 2, std::max(1, bottom_c - top)};
+    // Runtime 27: text scaled up (scale_bind) paints the bound scaled about the pivot, so the
+    // dirty box grows with it; a zoom of 1 or less leaves the box as it was.
+    if (const float zoom = WidgetTextZoom(widget, &snapshot); zoom > 1.0f) {
+        // The outline ring and the rising digits sit outside the text bound and scale with it.
+        const s32 ring = std::max(0, widget.text_outline_px) + 1;
+        const s32 lift = static_cast<s32>(std::ceil(std::fabs(widget.text_rise) * 32.0f));
+        const double fx0 = static_cast<double>(bound[0]) - ring;
+        const double fx1 = static_cast<double>(bound[0]) + bound[2] + ring;
+        const double fy0 = static_cast<double>(bound[1]) - ring - lift;
+        const double fy1 = static_cast<double>(bound[1]) + bound[3] + ring;
+        const double s = zoom;
+        double nx0, nx1, ny0, ny1;
+        if (widget.has_pivot) {
+            const double px = static_cast<double>(rect_x) + widget.pivot[0];
+            const double py = static_cast<double>(rect_y) + widget.pivot[1];
+            nx0 = px + (fx0 - px) * s;
+            nx1 = px + (fx1 - px) * s;
+            ny0 = py + (fy0 - py) * s;
+            ny1 = py + (fy1 - py) * s;
+        } else {
+            // The default pivot is the middle of the measured text, somewhere inside the bound
+            // (the text is no wider than it): any pivot in it moves each side out by at most
+            // (s - 1) * half the width. A single unfitted line has its vertical middle known.
+            const double ex = (s - 1.0) * (fx1 - fx0) * 0.5;
+            nx0 = fx0 - ex;
+            nx1 = fx1 + ex;
+            if (!block && bytes.has_value() && !widget.fit_text) {
+                const double py =
+                    static_cast<double>(y) +
+                    (widget.type == WidgetType::Label || widget.type == WidgetType::Value
+                         ? (widget.text_center_h > 0 ? widget.text_center_h / 2.0 : wanted / 2.0)
+                         : wanted / 2.0);
+                ny0 = py + (fy0 - py) * s;
+                ny1 = py + (fy1 - py) * s;
+                ny0 = std::min(ny0, fy0);
+                ny1 = std::max(ny1, fy1);
+            } else {
+                const double ey = (s - 1.0) * (fy1 - fy0);
+                ny0 = fy0 - ey;
+                ny1 = fy1 + ey;
+            }
+        }
+        // Keep the 1x box too (a pivot outside it), and two pixels for rounding.
+        nx0 = std::min(nx0, fx0) - 2.0;
+        ny0 = std::min(ny0, fy0) - 2.0;
+        nx1 = std::max(nx1, fx1) + 2.0;
+        ny1 = std::max(ny1, fy1) + 2.0;
+        constexpr double lim = 1.0e9;
+        const s32 bx0 = static_cast<s32>(std::clamp(std::floor(nx0), -lim, lim));
+        const s32 by0 = static_cast<s32>(std::clamp(std::floor(ny0), -lim, lim));
+        const s32 bx1 = static_cast<s32>(std::clamp(std::ceil(nx1), -lim, lim));
+        const s32 by1 = static_cast<s32>(std::clamp(std::ceil(ny1), -lim, lim));
+        bound = {bx0, by0, bx1 - bx0, by1 - by0};
+    }
+    return with_auto_box(bound);
 }
 
 std::array<s32, 4> WidgetPaintBounds(const Widget& widget, s32 x, s32 y, s32 rw, s32 rh,
