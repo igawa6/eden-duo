@@ -484,6 +484,23 @@ bool ModRuntime::DrivePageTransition(const StateSnapshot& snapshot, u64 sig, u32
     ++page_anim.frames;
     page_anim.compose_ms += ms;
     page_anim.compose_max_ms = std::max(page_anim.compose_max_ms, ms);
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+    if (RedrawLogLevel() != 0) {
+        // EDEN_DSMOD_REDRAW_LOG: a transition frame is a whole-canvas publish drawn on this
+        // thread (ms = the optional target redraw + the compose and publish of this frame).
+        RedrawLogEntry entry;
+        entry.enabled = true;
+        entry.partial = false;
+        entry.reason = "transition";
+        entry.canvas_px = static_cast<s64>(target_w) * static_cast<s64>(target_h);
+        entry.area_px = entry.canvas_px;
+        entry.boxes.push_back({0, 0, static_cast<s32>(target_w), static_cast<s32>(target_h)});
+        entry.draw_ms = ms;
+        entry.page = manifest.pages[current_page].id;
+        entry.tick = snapshot.tick;
+        EmitRedrawLog(entry);
+    }
+#endif
     if (t >= 1.0f) {
         page_anim.active = false;
         const std::string line = std::format(
