@@ -2386,6 +2386,12 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                 if (a.contains("factor") && a.at("factor").is_number()) {
                     action.zoom_factor = a.at("factor").get<f64>();
                 }
+            } else if (kind == "restart_module") {
+                // Runtime 27: only sets a pending flag (RunAction); the next tick restarts a
+                // module that failed (PollModuleRestart, mod_module_host.cpp). A runtime before 27
+                // leaves an unknown kind as ActionKind::None and drops it, so a package using it
+                // must declare "min_runtime": 27 (PackageMinRuntime refuses it there).
+                action.kind = ActionKind::RestartModule;
             }
             if (action.kind != ActionKind::None) {
                 manifest.actions.emplace(name, std::move(action));
@@ -3065,6 +3071,7 @@ void ModRuntime::ReloadManifest() {
     symbol_cache.clear();
     method_info_cache.clear();
     page_bind_state.clear(); // re-arm cold against the fresh manifest.page_binds
+    module_restart = {};     // runtime 27: no pending restart or remembered page across a reload
     chart_sampler.Reset();   // runtime 17: chart keys follow the new pages
     ResetInteraction("reload");
     CancelAnimations("reload");

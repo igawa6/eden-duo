@@ -31,6 +31,7 @@ enum class ActionKind {
     MapSelect,    ///< set / clear a map marker selection
     ViewZoomStep, ///< step a pannable widget's zoom by a factor, about its current centre
                   ///< (runtime 25)
+    RestartModule, ///< runtime 27: start a failed native module again (mod_restart.h)
 };
 
 /// A value an action writes: an integer constant, a float constant, or a published / contextual
