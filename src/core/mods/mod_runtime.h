@@ -222,6 +222,11 @@ namespace Core::Mods {
 ///          a dev-tools build). 1: one "DSMod redraw <partial|full> reason=... draw_ms=..." line per
 ///          published frame (page transitions included) and a summary every 5 s; 2: also one line
 ///          per dirty widget (mod_redraw_log.h). Older runtimes ignore the key.
+///          Text scale: "scale_bind" (x1000, 1000 = 1x, clamped 0..16x) and "pivot" on a label,
+///          value or button caption (Canvas::SetTextZoom: every glyph rect, outline offset, rise,
+///          inline icon and built-in font cell is scaled about the pivot, the atlas sampled at
+///          the zoomed size; default pivot = the middle of the drawn text). Older runtimes draw
+///          the text at its normal size.
 inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale

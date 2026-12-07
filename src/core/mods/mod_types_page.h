@@ -551,9 +551,11 @@ struct Widget {
     /// Image: degrees read from this published value, added to `rotate`.
     std::string rotate_bind;
     /// Image: scale x 1000 read from this published value (1000 = 1x), about `pivot`; a missing
-    /// value draws at 1x.
+    /// value draws at 1x. Runtime 26: a Label / Value / Button caption takes it too (clamped to
+    /// 0..16x; the glyphs are scaled about `pivot`, layout and taps stay at 1x).
     std::string scale_bind;
     /// Image: the rotate / scale centre, px from the rect's top-left; unset = the rect's centre.
+    /// Runtime 26: for a text widget unset = the middle of the drawn text.
     std::array<float, 2> pivot{0.0f, 0.0f};
     bool has_pivot{false};
     /// Image / Pips / Bar image: multiplies the texels (Pips: the lit pips' colour), replacing
