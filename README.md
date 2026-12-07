@@ -125,6 +125,17 @@ Eden Duo uses its own app ID (`dev.igawa6.edenduo`), so it installs alongside ot
 
 The ES-DE files are the upstream files from [es-de-android-custom-systems](https://github.com/GlazedBelmont/es-de-android-custom-systems), with only the Eden Duo entries added.
 
+### Control the Companion from a Frontend
+
+A frontend that keeps its own screen on the second display can start a game with the companion hidden and show or hide it later.
+
+- **Start hidden:** launch the game with the string extra `companion` set to `hidden`. The companion stays down until it is shown.
+- **Show, hide and status:** `call()` on `content://<package>.control` with the method `show`, `hide` or `status`. Each answers a Bundle with the booleans `companion_available` (a companion is loaded and a second screen exists) and `companion_shown` (it is on screen now).
+- **Follow changes:** register a `ContentObserver` on `content://<package>.control/status`. It is notified when the companion is shown or hidden (by the frontend, the toggle gesture, the Quick Settings tile or the in-game menu), when a game starts or ends, and when a companion finishes loading. Ask `status` again on each notification.
+- **Permission:** callers need `<package>.permission.CONTROL_COMPANION`, which is `dangerous`. A frontend with Shizuku or root can grant it with `pm grant <frontend package> <package>.permission.CONTROL_COMPANION`.
+
+`<package>` is Eden Duo's app ID (`dev.igawa6.edenduo` for the release build).
+
 ## Dual Screen
 
 Dual-screen options are in **Settings → Graphics → Dual screen**. Each game can also have its own values: long-press the game, open **Settings → Graphics → Dual screen**. A game's own value overrides the global one. Long-press a setting there to reset it to the global value.
