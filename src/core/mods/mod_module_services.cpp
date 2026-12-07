@@ -544,13 +544,24 @@ void ModRuntime::DrainModuleImages() {
             image_cache.insert_or_assign(key, std::make_shared<const Image>(std::move(image)));
         }
     }
-    if (!refused.empty()) {
+    {
         std::scoped_lock lock{module_asset_mutex};
         for (const auto& key : refused) {
             ready.erase(key); // not cached: nothing new to draw
             if (module_asset_preload_refused.size() < 1024) {
                 module_asset_preload_refused.insert(key);
             }
+        }
+        // Runtime 26: a non-Image draw (map, bar, font, ...) on the redraw worker can ask for a
+        // key after the swap above erased it from pending / other_asks but before the cache
+        // insert: it missed, drew without the picture and queued it again. Its ask is recorded
+        // again, so look once more now that the picture is cached; the entry stays for the
+        // re-queued decode.
+        if (attributable) {
+            attributable = !module_asset_other_overflow &&
+                           std::none_of(ready.begin(), ready.end(), [this](const auto& entry) {
+                               return module_asset_other_asks.contains(entry.first);
+                           });
         }
     }
     if (ready.empty()) {
