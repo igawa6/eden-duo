@@ -222,8 +222,8 @@ void DrawImage(const WidgetDrawContext& ctx) {
                 widget.color);
         }
     }
-    // Which picture, by reference (ResolveImageSource; shared with landed-picture attribution, so
-    // both name the same key).
+    // Which picture, by reference (ResolveImageSource; shared with the runtime 26 preload ask and
+    // landed-picture attribution, so all three name the same key).
     std::string formatted; // src_format's result
     const std::string* const source =
         ResolveImageSource(widget, value, snapshot, manifest, formatted);
@@ -1226,6 +1226,18 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                       WidgetHiddenHolding(widget, snapshot, widget.anim->gate.point)
                                 : WidgetHidden(widget, snapshot);
         if (hidden && widget.type != WidgetType::Map) {
+            // Runtime 26: a hidden "preload" Image still asks for its picture (not drawn), so a
+            // module picture for a group that opens later is decoded before the motion shows it.
+            if (widget.preload && widget.type == WidgetType::Image && images) {
+                const s64 value = widget.bind.empty() ? 0 : snapshot.GetInt(widget.bind);
+                std::string formatted;
+                if (const std::string* const source =
+                        ResolveImageSource(widget, value, snapshot, manifest, formatted);
+                    source != nullptr && !source->empty()) {
+                    const ImageAskScope ask{ImageAsk::Preload};
+                    (void)images(*source);
+                }
+            }
             continue;
         }
         // Where this widget is currently looking, if the user has dragged or pinched it.

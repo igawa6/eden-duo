@@ -217,7 +217,9 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     Image "preload": true asks for a hidden widget's picture (anim group closed,
+///          hide_bind, need_bind) while its page is shown, without drawing it.
+inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
@@ -942,13 +944,23 @@ private:
         module_asset_times;
     std::unordered_map<std::string, u64> module_asset_used;
     size_t module_asset_bytes{};
-    /// Module image keys a consumer other than an Image widget's draw (ImageAsk::Other: a map,
-    /// bar, pips sprite, font, composite layer, ...) asked for while they were not cached. Their
+    /// Module image keys a consumer other than an Image widget's draw or preload (ImageAsk::Other:
+    /// a map, bar, pips sprite, font, composite layer, ...) asked for while they were not cached. Their
     /// landing repaints the whole page. Guarded by module_asset_mutex; capped
     /// (module_asset_other_overflow = some were not recorded: the next landings repaint the whole
     /// page until nothing is pending).
     std::unordered_set<std::string> module_asset_other_asks;
     bool module_asset_other_overflow{false};
+    /// Runtime 26: keys queued only by a hidden "preload" Image (no draw or other consumer asked
+    /// yet). Guarded by module_asset_mutex.
+    std::unordered_set<std::string> module_asset_preload_only;
+    /// Runtime 26: preload-only pictures that would have needed an on-screen picture evicted to
+    /// fit the budget, so were dropped; a preload ask does not queue them again (a draw does).
+    /// Guarded by module_asset_mutex.
+    std::unordered_set<std::string> module_asset_preload_refused;
+    /// Runtime 26: cached pictures that landed for a preload and no draw has used yet; the only
+    /// entries a preload-only landing may evict. Guarded by asset_cache_mutex.
+    std::unordered_set<std::string> module_asset_preloaded;
     /// (Tick thread) Module pictures landed since the last BuildRenderExtras that only Image
     /// widgets asked for, and the asset_epoch bumps those landings made. The landing repaints only
     /// the visible Image widgets drawing them (AttributeLandedImages).

@@ -438,9 +438,11 @@ void ModRuntime::StartModuleAssetWorker() {
 
 void ModRuntime::DrainModuleImages() {
     std::unordered_map<std::string, Image> ready;
-    // Whether every landed key was asked for only by Image widgets, so the next redraw can repaint
-    // just the widgets drawing them instead of the whole page.
+    // Whether every landed key was asked for only by Image widgets (draw or preload), so the next
+    // redraw can repaint just the widgets drawing them instead of the whole page; and which landed
+    // only for a preload (they may evict nothing an on-screen draw uses).
     bool attributable = true;
+    std::unordered_set<std::string> preload_only;
     {
         std::scoped_lock lock{module_asset_mutex};
         ready.swap(module_asset_completed);
@@ -448,6 +450,9 @@ void ModRuntime::DrainModuleImages() {
             module_asset_pending.erase(key);
             if (module_asset_other_asks.erase(key) > 0) {
                 attributable = false;
+            }
+            if (module_asset_preload_only.erase(key) > 0) {
+                preload_only.insert(key);
             }
         }
         if (module_asset_other_overflow) {
@@ -478,6 +483,7 @@ void ModRuntime::DrainModuleImages() {
     // image_cache writer -- see CacheFindImage/CachePutImage's own comments.
     // Locked for this whole loop (an LRU sweep plus insert per landed asset -- cheap, uncontended
     // today, matches every other image_cache mutation's own grain).
+    std::vector<std::string> refused; // runtime 26: preload-only pictures that did not fit
     {
         std::scoped_lock lock{asset_cache_mutex};
         for (auto& [key, image] : ready) {
@@ -488,6 +494,37 @@ void ModRuntime::DrainModuleImages() {
                     std::min(module_asset_bytes,
                              (old->second ? old->second->pixels.size() : 0) * sizeof(u32));
                 module_asset_used.erase(key);
+                module_asset_preloaded.erase(key);
+            }
+            if (preload_only.contains(key)) {
+                // Runtime 26: a picture only a hidden "preload" widget asked for makes room by
+                // evicting other unused preloads (oldest first), never a picture a draw used; when
+                // that is not enough it is dropped (refused below) and the budget holds.
+                while (module_asset_bytes + bytes > ImageBudget &&
+                       !module_asset_preloaded.empty()) {
+                    const auto victim = std::min_element(
+                        module_asset_preloaded.begin(), module_asset_preloaded.end(),
+                        [this](const std::string& a, const std::string& b) {
+                            const auto ua = module_asset_used.find(a);
+                            const auto ub = module_asset_used.find(b);
+                            return (ua == module_asset_used.end() ? 0 : ua->second) <
+                                   (ub == module_asset_used.end() ? 0 : ub->second);
+                        });
+                    if (const auto cached = image_cache.find(*victim);
+                        cached != image_cache.end() && module_asset_used.contains(*victim)) {
+                        module_asset_bytes -= std::min(
+                            module_asset_bytes,
+                            (cached->second ? cached->second->pixels.size() : 0) * sizeof(u32));
+                        image_cache.erase(cached);
+                    }
+                    module_asset_used.erase(*victim);
+                    module_asset_preloaded.erase(victim);
+                }
+                if (module_asset_bytes + bytes > ImageBudget) {
+                    refused.push_back(key);
+                    continue;
+                }
+                module_asset_preloaded.insert(key);
             }
             while (module_asset_bytes + bytes > ImageBudget && !module_asset_used.empty()) {
                 const auto oldest = std::min_element(
@@ -499,6 +536,7 @@ void ModRuntime::DrainModuleImages() {
                         (cached->second ? cached->second->pixels.size() : 0) * sizeof(u32);
                     image_cache.erase(cached);
                 }
+                module_asset_preloaded.erase(oldest->first);
                 module_asset_used.erase(oldest);
             }
             module_asset_bytes += bytes;
@@ -508,6 +546,12 @@ void ModRuntime::DrainModuleImages() {
     }
     {
         std::scoped_lock lock{module_asset_mutex};
+        for (const auto& key : refused) {
+            ready.erase(key); // not cached: nothing new to draw
+            if (module_asset_preload_refused.size() < 1024) {
+                module_asset_preload_refused.insert(key);
+            }
+        }
         // A non-Image draw (map, bar, font, ...) on the redraw worker can ask for a key after the
         // swap above erased it from pending / other_asks but before the cache insert: it missed,
         // drew without the picture and queued it again. Its ask is recorded again, so look once
@@ -519,6 +563,10 @@ void ModRuntime::DrainModuleImages() {
                            });
         }
     }
+    if (ready.empty()) {
+        module_asset_cv.notify_all();
+        return;
+    }
     if (attributable && module_landed_keys.size() + ready.size() > 256) {
         // No publish has taken the earlier landings for a while; repaint everything.
         attributable = false;
@@ -527,7 +575,8 @@ void ModRuntime::DrainModuleImages() {
     }
     if (attributable) {
         // Only Image widgets asked for these. The next BuildRenderExtras repaints the visible ones
-        // drawing them, or the whole page when it cannot attribute a key.
+        // drawing them (a preload-only key repaints nothing), or the whole page when it cannot
+        // attribute a key.
         for (const auto& [key, image] : ready) {
             module_landed_keys.push_back(key);
         }
@@ -595,27 +644,46 @@ std::shared_ptr<const Image> ModRuntime::GetModuleImage(const std::string& key) 
         // evicts module_asset_used under asset_cache_mutex: an unguarded operator[] here raced that
         // (UB; an insert rehashing under the worker's lookup). Touch only an entry that exists, so
         // a key the eviction sweep just dropped is not re-added as a stale, image-less entry.
-        std::scoped_lock lock{asset_cache_mutex};
-        if (const auto used = module_asset_used.find(key); used != module_asset_used.end()) {
-            used->second = tick_count;
+        // Runtime 26: a preload ask (a hidden widget) does not count as use, so it never keeps a
+        // picture ahead of on-screen ones in the LRU; a draw or any other use does, and makes a
+        // preloaded picture an ordinary one.
+        if (CurrentImageAsk() != ImageAsk::Preload) {
+            std::scoped_lock lock{asset_cache_mutex};
+            if (const auto used = module_asset_used.find(key); used != module_asset_used.end()) {
+                used->second = tick_count;
+            }
+            module_asset_preloaded.erase(key);
         }
         return found;
     }
     if (!module_asset_worker.joinable())
         return nullptr;
     std::scoped_lock lock{module_asset_mutex};
-    // Who is waiting for this key decides what its landing repaints (DrainModuleImages): any ask
-    // that is not an Image widget's own draw is remembered, and its landing repaints the page.
-    if (CurrentImageAsk() == ImageAsk::Other && !module_asset_other_asks.contains(key)) {
-        if (module_asset_other_asks.size() >= 256) {
-            std::erase_if(module_asset_other_asks, [this](const std::string& k) {
-                return !module_asset_pending.contains(k) && !module_asset_completed.contains(k);
-            });
+    // Who is waiting for this key decides what its landing repaints (DrainModuleImages).
+    if (const ImageAsk ask = CurrentImageAsk(); ask == ImageAsk::Preload) {
+        if (module_asset_preload_refused.contains(key)) {
+            return nullptr; // dropped for the budget before: only a draw asks again
         }
-        if (module_asset_other_asks.size() < 256) {
-            module_asset_other_asks.insert(key);
-        } else {
-            module_asset_other_overflow = true;
+        if (!module_asset_pending.contains(key)) {
+            module_asset_preload_only.insert(key);
+        }
+    } else {
+        module_asset_preload_only.erase(key);
+        module_asset_preload_refused.erase(key);
+        // Any ask that is not an Image widget's own draw or preload is remembered, and its
+        // landing repaints the page.
+        if (ask == ImageAsk::Other && !module_asset_other_asks.contains(key)) {
+            if (module_asset_other_asks.size() >= 256) {
+                std::erase_if(module_asset_other_asks, [this](const std::string& k) {
+                    return !module_asset_pending.contains(k) &&
+                           !module_asset_completed.contains(k);
+                });
+            }
+            if (module_asset_other_asks.size() < 256) {
+                module_asset_other_asks.insert(key);
+            } else {
+                module_asset_other_overflow = true;
+            }
         }
     }
     if (const auto failed = module_asset_failed.find(key); failed != module_asset_failed.end()) {

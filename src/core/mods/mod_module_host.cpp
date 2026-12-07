@@ -142,12 +142,15 @@ void ModRuntime::ShutdownGameModule() {
         module_asset_times.clear();
         module_asset_other_asks.clear();
         module_asset_other_overflow = false;
+        module_asset_preload_only.clear();
+        module_asset_preload_refused.clear();
     }
     {
         // Shutdown-path writer of image_cache -- guarded for consistency even
         // though today (module_asset_worker already stopped+joined above) nothing else touches it
         // concurrently here.
         std::scoped_lock lock{asset_cache_mutex};
+        module_asset_preloaded.clear();
         for (const auto& [key, used] : module_asset_used) {
             image_cache.erase(key);
         }

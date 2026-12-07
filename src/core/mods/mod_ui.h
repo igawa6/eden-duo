@@ -51,12 +51,13 @@ struct Image {
 /// value, regardless of what the cache does meanwhile).
 using ImageProvider = std::function<std::shared_ptr<const Image>(const std::string& src)>;
 /// Why an ImageProvider is being called, per thread, so the runtime can tell an Image widget's
-/// picture from everything else (a map raster, a bar or pips sprite, a highlight) and repaint only
-/// the widgets drawing a picture that lands late. Set around the call by ImageAskScope; `Other`
-/// when nothing set it.
+/// picture from a hidden "preload" widget's (runtime 26) and from everything else (a map raster, a
+/// bar or pips sprite, a highlight), and repaint only the widgets drawing a picture that lands
+/// late. Set around the call by ImageAskScope; `Other` when nothing set it.
 enum class ImageAsk : u8 {
-    Other, ///< any ask the landed-picture attribution cannot pin to an Image widget
-    Drawn, ///< an Image widget's own resolved picture (or its empty_src), drawn this pass
+    Other,   ///< any ask the landed-picture attribution cannot pin to an Image widget
+    Drawn,   ///< an Image widget's own resolved picture (or its empty_src), drawn this pass
+    Preload, ///< a hidden "preload" Image widget's picture, asked for but not drawn
 };
 ImageAsk CurrentImageAsk();
 /// Sets CurrentImageAsk() on this thread for its lifetime (the previous kind is restored).
@@ -762,15 +763,15 @@ bool WidgetHiddenHolding(const Widget& widget, const StateSnapshot& snapshot,
 /// `src_thresholds` / `src_format` pick from `value` (the widget's `bind` value), else its
 /// `src_bind` text mapped through the manifest's sprite_map (or a raw "module:" key). nullptr
 /// when it draws no picture (an unpublished src_bind, an unmapped name, an unusable format).
-/// `formatted` holds a src_format result the return value may point into. Shared by DrawImage and
-/// landed-picture attribution, so both name the same key.
+/// `formatted` holds a src_format result the return value may point into. Shared by DrawImage, the
+/// runtime 26 preload ask and landed-picture attribution, so all three name the same key.
 const std::string* ResolveImageSource(const Widget& widget, s64 value,
                                       const StateSnapshot& snapshot, const Manifest& manifest,
                                       std::string& formatted);
 /// What a module picture that just landed must repaint. `rects` are the effective
 /// rects ({x, y, w, h}, offset by a moving anim group's dx / dy) of the visible Image widgets
 /// among `widgets` (the page's expanded widgets) whose resolved source or empty_src is one of
-/// `keys`; a key only hidden widgets name adds none. `attributed` is false when some
+/// `keys`; a key only hidden widgets name (a preload) adds none. `attributed` is false when some
 /// key no Image widget of `widgets` names (the caller then repaints the whole page).
 struct LandedImageRepaint {
     bool attributed{true};

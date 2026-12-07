@@ -1698,6 +1698,10 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                     if (w.contains("src_hold") && w.at("src_hold").is_boolean()) {
                         widget.src_hold = w.at("src_hold").get<bool>();
                     }
+                    // Runtime 26: "preload": true = a hidden Image still asks for its picture.
+                    if (w.contains("preload") && w.at("preload").is_boolean()) {
+                        widget.preload = w.at("preload").get<bool>();
+                    }
                     if (w.contains("rect") && w.at("rect").is_array() && w.at("rect").size() == 4) {
                         for (size_t i = 0; i < 4; ++i) {
                             widget.rect[i] = ParseCoordinate(w.at("rect")[i]);

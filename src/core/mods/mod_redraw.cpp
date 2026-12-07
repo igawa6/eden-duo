@@ -2394,7 +2394,7 @@ LandedImageRepaint AttributeLandedImages(const std::vector<const Widget*>& widge
             continue;
         }
         const Widget& w = *wp;
-        // The same key DrawImage asks for (empty_src, then the resolved source).
+        // The same key DrawImage (empty_src, then the resolved source) and the preload ask use.
         const s64 value = w.bind.empty() ? 0 : snapshot.GetInt(w.bind);
         std::string formatted;
         const std::string* const source =
@@ -2409,7 +2409,8 @@ LandedImageRepaint AttributeLandedImages(const std::vector<const Widget*>& widge
                 named[k] = true;
             }
         }
-        // Visibility exactly as RenderPage decides it: a hidden widget repaints nothing.
+        // Visibility exactly as RenderPage decides it: a hidden widget (a preload) repaints
+        // nothing.
         const RenderAnimGroup* const group =
             extras != nullptr && w.anim ? extras->Find(w.anim->key) : nullptr;
         const bool hidden = group != nullptr
@@ -2539,9 +2540,9 @@ std::array<s32, 4> ModRuntime::BuildRenderExtras(const StateSnapshot& snapshot,
     }
     // Module pictures that landed since the last publish and only Image widgets asked for
     // (DrainModuleImages). Repaint the visible Image widgets drawing them (at this frame's group
-    // offsets, computed above) instead of the whole page; a key only hidden widgets name repaints
-    // nothing. A key no Image widget of this page names, a page change or the force-full kill
-    // switch keeps the whole-page repaint (as a non-Image landing does).
+    // offsets, computed above) instead of the whole page; a key only a hidden preload widget
+    // names repaints nothing. A key no Image widget of this page names, a page change or the
+    // force-full kill switch keeps the whole-page repaint (as a non-Image landing does).
     if (!module_landed_keys.empty()) {
         bool attributed = false;
         if (!force_full_redraw && current_page < manifest.pages.size() && target_w > 0 &&
