@@ -94,6 +94,9 @@ struct WidgetDrawContext {
     /// overlay index + "src"/"mask", no cross-fade) both read and write it. Null = every one of
     /// this off, the same as before `ImageFallbackState` existed.
     ImageFallbackState* image_fallback;
+    /// Runtime 26: the float form of `bind` when it names an ease/pulse derived value (a Bar then
+    /// fills by sub-unit steps); empty for every other bind, so those draw exactly as before.
+    std::optional<f64> value_exact{};
 };
 
 /// WidgetType::Map (mod_ui_map_widget.cpp).
