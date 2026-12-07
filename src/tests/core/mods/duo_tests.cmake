@@ -17,6 +17,7 @@ target_sources(tests PRIVATE
     core/mods/profile_reload.cpp
     core/mods/map_room_category.cpp
     core/mods/image_fallback.cpp
+    core/mods/landing_repaint.cpp
     core/mods/mod_launch_gate.cpp
     core/mods/mod_load_plan.cpp
     core/mods/pan_bounds.cpp
@@ -29,6 +30,7 @@ target_sources(tests PRIVATE
     core/mods/runtime23_sysfont.cpp
     core/mods/runtime24_texture_readback.cpp
     core/mods/runtime25.cpp
+    core/mods/runtime27_preload.cpp
     core/mods/runtime16_image.cpp
     core/mods/text_markup.cpp
     core/mods/text_slant.cpp
