@@ -604,6 +604,7 @@ std::string R(const Widget& o) {
     F(has_tint);
     F(tint_bind);
     F(tint_colors);
+    F(tint_blend);
     F(fill);
     F(slice);
     F(fill_dir);
