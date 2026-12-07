@@ -23,6 +23,7 @@
 #include "core/hle/service/filesystem/filesystem.h"
 #include "core/hle/service/filesystem/save_data_controller.h"
 #include "core/memory.h"
+#include "core/mods/mod_image_budget.h"
 #include "core/mods/mod_runtime.h"
 #include "video_core/textures/astc.h"
 
@@ -504,8 +505,9 @@ void ModRuntime::DrainModuleImages() {
             }
             if (preload_only.contains(key)) {
                 // Runtime 27: a picture only a hidden "preload" widget asked for makes room by
-                // evicting other unused preloads (oldest first), never a picture a draw used; when
-                // that is not enough it is dropped (refused below) and the budget holds.
+                // evicting other unused preloads (oldest first), then pictures the shown page has
+                // not drawn since it was shown, never one drawn on it; when that is not enough it
+                // is dropped (refused below) and the budget holds.
                 while (module_asset_bytes + bytes > ImageBudget &&
                        !module_asset_preloaded.empty()) {
                     const auto victim = std::min_element(
@@ -526,6 +528,16 @@ void ModRuntime::DrainModuleImages() {
                     module_asset_used.erase(*victim);
                     evicted_preloads.push_back(*victim);
                     module_asset_preloaded.erase(victim);
+                }
+                // Runtime 27: still no room: it may also evict pictures the shown page has not
+                // drawn since it was shown (another page's), least recently used first, never one
+                // drawn on it; with not enough of those it still drops (refused below).
+                if (module_asset_bytes + bytes > ImageBudget) {
+                    std::vector<StaleEviction> stale;
+                    MakeRoomForPreload(module_asset_used, module_asset_preloaded, image_cache,
+                                       module_asset_bytes, ImageBudget, bytes,
+                                       module_page_shown_tick.load(std::memory_order_relaxed),
+                                       stale);
                 }
                 if (module_asset_bytes + bytes > ImageBudget) {
                     refused.push_back(key);

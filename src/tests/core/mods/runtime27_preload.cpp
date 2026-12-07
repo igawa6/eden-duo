@@ -6,10 +6,13 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/mods/mod_image_budget.h"
 #include "core/mods/mod_ui.h"
 
 using namespace Core::Mods;
@@ -101,4 +104,108 @@ TEST_CASE("DSMod preload: a hidden preload Image asks for its picture and draws 
         REQUIRE(shown.asks == std::vector<ImageAsk>{ImageAsk::Drawn});
         REQUIRE(canvas.Pixels()[30 * 100 + 30] == Red);
     }
+}
+
+// The picture budget rule (mod_image_budget.h): a preload-only picture may evict pictures the shown
+// page has not drawn since it was shown, least recently used first, never one drawn on it.
+namespace {
+constexpr size_t Budget = 1000; // bytes; a 5x5 picture is 100 bytes, 10 fill it
+
+struct Budgeted {
+    std::unordered_map<std::string, u64> used;
+    std::unordered_set<std::string> preloaded;
+    std::unordered_map<std::string, std::shared_ptr<const Image>> cache;
+    size_t held{};
+    std::vector<StaleEviction> evicted;
+
+    void Add(const std::string& key, u64 tick) {
+        auto image = std::make_shared<Image>();
+        image->w = 5;
+        image->h = 5;
+        image->pixels.assign(25, Red);
+        cache[key] = image;
+        used[key] = tick;
+        held += 100;
+    }
+    bool Preload(u64 page_shown_tick, size_t incoming = 100) {
+        return MakeRoomForPreload(used, preloaded, cache, held, Budget, incoming, page_shown_tick,
+                                  evicted);
+    }
+    std::vector<std::string> Evicted() const {
+        std::vector<std::string> keys;
+        for (const auto& e : evicted) {
+            keys.push_back(e.key);
+        }
+        return keys;
+    }
+};
+} // namespace
+
+TEST_CASE("DSMod preload: a full budget of another page's pictures makes room, oldest first",
+          "[dsmod][runtime27][preload]") {
+    Budgeted b;
+    for (int i = 0; i < 10; ++i) {
+        b.Add("old" + std::to_string(i), 10 + (9 - i)); // old9 is the least recently used
+    }
+    REQUIRE(b.held == Budget);
+    REQUIRE(b.Preload(/*page_shown_tick=*/100)); // every one is older than the page
+    REQUIRE(b.Evicted() == std::vector<std::string>{"old9"});
+    REQUIRE(b.held == 900);
+    REQUIRE_FALSE(b.cache.contains("old9"));
+    REQUIRE_FALSE(b.used.contains("old9"));
+
+    SECTION("a bigger preload evicts as many as it needs, in LRU order") {
+        REQUIRE(b.Preload(100, 250));
+        REQUIRE(b.Evicted() == std::vector<std::string>{"old9", "old8", "old7"});
+        REQUIRE(b.held == 700);
+    }
+}
+
+TEST_CASE("DSMod preload: a full budget of pictures drawn on the current page refuses as before",
+          "[dsmod][runtime27][preload]") {
+    Budgeted b;
+    for (int i = 0; i < 10; ++i) {
+        b.Add("cur" + std::to_string(i), 100 + i); // drawn at or after the page was shown (100)
+    }
+    REQUIRE_FALSE(b.Preload(100));
+    REQUIRE(b.evicted.empty());
+    REQUIRE(b.held == Budget);
+    REQUIRE(b.cache.size() == 10);
+}
+
+TEST_CASE("DSMod preload: a picture drawn on the current page is never evicted",
+          "[dsmod][runtime27][preload]") {
+    Budgeted b;
+    for (int i = 0; i < 5; ++i) {
+        b.Add("old" + std::to_string(i), i);
+    }
+    for (int i = 0; i < 5; ++i) {
+        b.Add("cur" + std::to_string(i), 100); // used on the tick the page was shown
+    }
+    REQUIRE(b.Preload(100, 300));
+    REQUIRE(b.Evicted() == std::vector<std::string>{"old0", "old1", "old2"});
+    for (int i = 0; i < 5; ++i) {
+        REQUIRE(b.cache.contains("cur" + std::to_string(i)));
+        REQUIRE(b.used.contains("cur" + std::to_string(i)));
+    }
+
+    SECTION("not enough stale ones: nothing is evicted and the preload is refused") {
+        REQUIRE_FALSE(b.Preload(100, 600)); // 2 stale left (200): 500 + 600 still over 1000
+        REQUIRE(b.Evicted() == std::vector<std::string>{"old0", "old1", "old2"}); // unchanged
+        REQUIRE(b.cache.contains("old3"));
+        REQUIRE(b.cache.contains("old4"));
+        REQUIRE(b.held == 700);
+    }
+}
+
+TEST_CASE("DSMod preload: a hit by a draw on the current page protects a picture of the old page",
+          "[dsmod][runtime27][preload]") {
+    Budgeted b;
+    for (int i = 0; i < 10; ++i) {
+        b.Add("p" + std::to_string(i), i);
+    }
+    b.used["p0"] = 150; // the current page (shown at 100) drew the least recently used one
+    REQUIRE(b.Preload(100));
+    REQUIRE(b.Evicted() == std::vector<std::string>{"p1"});
+    REQUIRE(b.cache.contains("p0"));
 }

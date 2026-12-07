@@ -742,6 +742,7 @@ CanvasChoice ModRuntime::SelectCanvas(u32 panel_w, u32 panel_h) {
     if (canvas_alt_pending != canvas_alt_active &&
         (first || now - canvas_alt_pending_since >= CanvasAltDebounce)) {
         canvas_alt_active = canvas_alt_pending;
+        NotePageShown(); // runtime 27: a canvas change shows the page anew
         ApplyCanvasVariant(canvas_alt_active);
     }
     return canvas_alt_active
