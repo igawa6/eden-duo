@@ -175,14 +175,16 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     for (const auto& [k, v] : s.floats)
         sig ^= mix(hs(k) ^ mix(static_cast<u64>(std::llround(v * 0.25))));
     // Runtime 26: an eased/pulsed derived value moves by sub-unit steps (its int form is truncated and
-    // the coarse fold above ignores < 4 units), so each motion entry's float is also folded at 1/8
-    // unit. Only packages with ease/pulse entries pay this loop; for all others it is empty.
+    // the coarse fold above ignores < 4 units), so each motion entry's float is also folded at
+    // 1/1024 unit: a Bar over a small span (0..1, 0..3) still redraws every visible fill step and
+    // its settled frame. Motion values are deterministic (no jitter), so the fine step costs
+    // nothing at rest. Only packages with ease/pulse entries pay this loop.
     for (const auto& d : manifest.derived) {
         if (!d.IsMotion()) {
             continue;
         }
         if (const auto it = s.floats.find(d.name); it != s.floats.end()) {
-            sig ^= mix(hs(d.name) ^ mix(static_cast<u64>(std::llround(it->second * 8.0))) ^ 0x6A);
+            sig ^= mix(hs(d.name) ^ mix(static_cast<u64>(std::llround(it->second * 1024.0))) ^ 0x6A);
         }
     }
     sig ^= mix(water_gen * 0x100000001B3ULL + wall_gen * 0x9E3779B1u +
@@ -344,11 +346,12 @@ u64 ModRuntime::WidgetDependencyHash(const Widget& w, const StateSnapshot& s,
     // formatting a number. ---
     add(w.bind);
     // Runtime 26: a Bar bound to an ease/pulse derived value fills by its float form (sub-unit
-    // steps), which `add` above skips when the int form exists; fold the float at 1/8 unit too.
+    // steps), which `add` above skips when the int form exists; fold the float at 1/1024 unit
+    // too (a coarser step skips fill changes and the settled frame on a small-span bar).
     if (w.type == WidgetType::Bar && !w.bind.empty() && !manifest.derived.empty() &&
         IsMotionDerived(manifest.derived, w.bind)) {
         if (const auto it = s.floats.find(w.bind); it != s.floats.end()) {
-            fold(MixHash(static_cast<u64>(std::llround(it->second * 8.0))) ^ 5);
+            fold(MixHash(static_cast<u64>(std::llround(it->second * 1024.0))) ^ 5);
         }
     }
     add(w.max_bind);
