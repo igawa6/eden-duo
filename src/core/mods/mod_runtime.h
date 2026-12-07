@@ -222,7 +222,10 @@ namespace Core::Mods {
 ///   27     restart_module action: an error page's button ("Try again") sets a pending flag; the
 ///          next tick clears module_error, initialises the native module again, re-arms the
 ///          "module_error" page bind and leaves the error page (back to the page the bind came
-///          from, else the start page). At most one restart per 60 ticks. Older runtimes drop
+///          from, else the start page) only when the module really started again; a restart that
+///          fails again stays on the error page with the new message. A module font that was
+///          never decoded (the module failed at boot) is decoded after a good restart. At most
+///          one restart per 60 ticks. Older runtimes drop
 ///          the unknown action kind, so the package declares "min_runtime": 27.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 

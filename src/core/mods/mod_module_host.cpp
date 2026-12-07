@@ -564,8 +564,21 @@ void ModRuntime::PollModuleRestart(StateSnapshot& snapshot) {
     LOG_INFO(Core, "DSMod: restarting the module after: {}", module_error);
     module_error.clear();
     InitializeGameModule(); // shuts down first (a no-op here); sets module_error again on failure
+    if (!ModuleRestart::Succeeded(module_error.empty(), game_module_instance != nullptr)) {
+        // Failed again: stay on the error page (module_error is set again, so the page shows the
+        // new message). The bind is not re-armed and the font is left alone.
+        LOG_WARNING(Core, "DSMod: restart_module failed again: {}", module_error);
+        return;
+    }
+    // A module that failed at boot never decoded its font (LoadFont latched font_ready with no
+    // instance to ask): decode again now. A font already in use stays and keeps drawing.
+    if (ModuleRestart::FontNeedsReset(true, font_metrics.Valid())) {
+        ModuleRestart::ResetFontState(font_ready, font_module_attempts, font_retry_tick,
+                                      font_redecode);
+        ui_signature_valid = false;
+    }
     // The error bind sees this tick's value: re-armed as healthy, it fires again if the module
-    // failed again (`when_equal` only fires on a change).
+    // fails later (`when_equal` only fires on a change).
     for (size_t i = 0; i < manifest.page_binds.size() && i < page_bind_state.size(); ++i) {
         if (manifest.page_binds[i].point == "module_error") {
             ModuleRestart::RearmBind(page_bind_state[i], manifest.page_binds[i].equals);

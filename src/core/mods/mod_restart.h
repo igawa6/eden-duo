@@ -57,11 +57,38 @@ inline void Request(State& s) {
     return Decision::Run;
 }
 
-/// Remember the page an error bind left (only when it really switched pages).
-inline void NoteErrorBind(State& s, std::size_t from_page, std::size_t to_page) {
-    if (from_page != to_page) {
+/// Remember the page an error bind left. Only the edge INTO the error state counts: the bind's
+/// healthy-side branch (module_error back to 0) fires too, and recording that would make the
+/// error page itself the page to return to. `into_error`: the module_error value the bind read
+/// when it fired is non-zero. Only when the bind really switched pages.
+inline void NoteErrorBind(State& s, std::size_t from_page, std::size_t to_page, bool into_error) {
+    if (into_error && from_page != to_page) {
         s.return_page = from_page;
     }
+}
+
+/// A restart worked only when InitializeGameModule left no error and a running instance. A failed
+/// one stays on the error page (module_error is set again, the page shows the new message), keeps
+/// the bind as it is, and leaves the font alone.
+[[nodiscard]] inline bool Succeeded(bool error_empty, bool has_instance) {
+    return error_empty && has_instance;
+}
+
+/// After a successful restart: should the font be decoded again? A module that failed at boot
+/// never decoded its font (LoadFont latched font_ready with no instance to ask). A font that is
+/// already decoded stays: its glyphs keep drawing and nothing is thrown away.
+[[nodiscard]] inline bool FontNeedsReset(bool succeeded, bool font_decoded) {
+    return succeeded && !font_decoded;
+}
+
+/// The LoadFont state ReloadManifest clears (font_ready, attempts, retry tick, redecode), without
+/// touching the metrics or the canvas font (there is nothing decoded to keep or to drop here).
+inline void ResetFontState(bool& font_ready, std::uint32_t& font_module_attempts,
+                           std::uint64_t& font_retry_tick, bool& font_redecode) {
+    font_ready = false;
+    font_module_attempts = 0;
+    font_retry_tick = 0;
+    font_redecode = false;
 }
 
 /// Where the restart leaves the error page: the page the error bind came from when it is known

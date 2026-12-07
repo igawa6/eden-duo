@@ -114,7 +114,9 @@ void ModRuntime::DrivePageBinds(const StateSnapshot& snapshot) {
         const ActionResult result = RunAction(action, snapshot);
         if (bind.point == "module_error") {
             // Runtime 27: remember where the error page was entered from ("restart_module").
-            ModuleRestart::NoteErrorBind(module_restart, from_page, current_page);
+            // Only the edge into the error state: the healthy-side branch fires this too.
+            ModuleRestart::NoteErrorBind(module_restart, from_page, current_page,
+                                         std::fabs(*v) >= 0.5);
         }
         LOG_INFO(Core, "DSMod: page_bind '{}' {} {:g} -> page '{}' ({})", bind.point,
                  st.pending_equal ? "==" : "!=", bind.equals, target.page,

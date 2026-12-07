@@ -7,6 +7,7 @@
 // re-arm of the "module_error" bind. No ModRuntime: these also run in the Peanuts harness.
 
 #include <cstddef>
+#include <cstdint>
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -78,9 +79,9 @@ TEST_CASE("DSMod runtime 27: the page the error bind left", "[dsmod][runtime27][
     using namespace ModuleRestart;
     State s;
     REQUIRE(LeavePage(s, 4) == 0); // unknown: the start page
-    NoteErrorBind(s, 2, 2);        // the bind did not change page: nothing remembered
+    NoteErrorBind(s, 2, 2, true);  // the bind did not change page: nothing remembered
     REQUIRE(LeavePage(s, 4) == 0);
-    NoteErrorBind(s, 2, 3);
+    NoteErrorBind(s, 2, 3, true);
     REQUIRE(LeavePage(s, 4) == 2);
     REQUIRE(LeavePage(s, 2) == 0); // the manifest shrank: back to the start page
 }
@@ -94,4 +95,45 @@ TEST_CASE("DSMod runtime 27: the module_error bind re-arms", "[dsmod][runtime27]
     FakeBindState inverse;
     ModuleRestart::RearmBind(inverse, 0.0); // bind: module_error == 0
     REQUIRE(inverse.last_equal);
+}
+
+TEST_CASE("DSMod runtime 27: the healthy-side bind firing is not remembered", "[dsmod][runtime27][restart_module]") {
+    using namespace ModuleRestart;
+    State s;
+    NoteErrorBind(s, 2, 3, true); // into the error page from page 2
+    NoteErrorBind(s, 3, 0, false); // module_error back to 0: the other branch, error page -> 0
+    REQUIRE(LeavePage(s, 4) == 2); // still page 2, not the error page
+    State fresh;
+    NoteErrorBind(fresh, 3, 0, false);
+    REQUIRE(fresh.return_page == NoPage);
+}
+
+TEST_CASE("DSMod runtime 27: a failed restart stays on the error page", "[dsmod][runtime27][restart_module]") {
+    using namespace ModuleRestart;
+    REQUIRE(Succeeded(true, true));
+    REQUIRE_FALSE(Succeeded(false, false)); // failed again: error set, no instance
+    REQUIRE_FALSE(Succeeded(false, true));
+    REQUIRE_FALSE(Succeeded(true, false)); // no error text but nothing running
+}
+
+namespace {
+struct FakeFont {
+    bool font_ready{true};
+    std::uint32_t font_module_attempts{7};
+    std::uint64_t font_retry_tick{99};
+    bool font_redecode{true};
+};
+} // namespace
+
+TEST_CASE("DSMod runtime 27: the font is reset only after a good restart", "[dsmod][runtime27][restart_module]") {
+    using namespace ModuleRestart;
+    REQUIRE_FALSE(FontNeedsReset(false, false)); // failed restart: untouched
+    REQUIRE_FALSE(FontNeedsReset(true, true));   // a decoded font keeps drawing
+    REQUIRE(FontNeedsReset(true, false));        // never decoded: ask again
+    FakeFont f;
+    ResetFontState(f.font_ready, f.font_module_attempts, f.font_retry_tick, f.font_redecode);
+    REQUIRE_FALSE(f.font_ready);
+    REQUIRE(f.font_module_attempts == 0);
+    REQUIRE(f.font_retry_tick == 0);
+    REQUIRE_FALSE(f.font_redecode);
 }
