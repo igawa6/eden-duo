@@ -22,6 +22,15 @@ class CompanionToggleStateTest {
     }
 
     @Test
+    fun aFrontendsToggleIsNotDebounced() {
+        val state = CompanionToggleState()
+        assertEquals(CompanionToggleOutcome.HIDDEN, state.toggle(1000, shown, true))
+        assertEquals(CompanionToggleOutcome.IGNORED, state.toggle(1100, shown, true))
+        assertEquals(CompanionToggleOutcome.SHOWN, state.toggle(1200, shown, true, debounce = false))
+        assertFalse(state.hiddenByUser)
+    }
+
+    @Test
     fun noCompanionWithOffOrAppChangesNothing() {
         val state = CompanionToggleState()
         assertEquals(

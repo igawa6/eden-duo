@@ -46,6 +46,23 @@ object CompanionToggle {
 
     val isHidden: Boolean get() = controller?.isCompanionHiddenByUser == true
 
+    /** What a frontend is told about the running game's companion (CompanionControlProvider). Main thread. */
+    fun controlStatus(): CompanionControlRules.Status =
+        controller?.controlStatus() ?: CompanionControlRules.NOT_RUNNING
+
+    /** A frontend's show or hide: true when the companion is in the state asked for. Main thread. */
+    fun setHidden(hidden: Boolean): Boolean {
+        val running = controller ?: return false
+        val done = running.setCompanionHidden(hidden)
+        refreshTile()
+        return done
+    }
+
+    /** Tells the frontends watching the companion's status that it changed. */
+    fun notifyControlChanged() {
+        CompanionControlProvider.notifyChanged(YuzuApplication.appContext)
+    }
+
     fun register(controller: DualScreenEmulationController) {
         active = WeakReference(controller)
         refreshTile()
@@ -82,6 +99,7 @@ object CompanionToggle {
 
     /** Asks the system to update the Quick Settings tile, if the user added it. */
     fun refreshTile() {
+        notifyControlChanged()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
         val context = YuzuApplication.appContext
         try {
