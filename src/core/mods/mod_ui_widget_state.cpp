@@ -103,6 +103,13 @@ u32 WidgetTint(const Widget& widget, const StateSnapshot& snapshot, u32 fallback
         if (!v.has_value()) {
             v = SnapshotNumber(snapshot, widget.tint_bind);
         }
+        // An eased bind (back_out) overshoots its ends a little: with tint_blend an index up to 1
+        // beyond either end is clamped to the end colour; further out is a wrong bind, so it
+        // keeps the fallback. Without tint_blend nothing changes (integer index, else fallback).
+        const f64 last = static_cast<f64>(widget.tint_colors.size() - 1);
+        if (widget.tint_blend && v.has_value() && *v >= -1.0 && *v <= last + 1.0) {
+            v = std::clamp(*v, 0.0, last);
+        }
         if (v.has_value() && *v >= 0.0 && *v < static_cast<f64>(widget.tint_colors.size())) {
             const size_t lo = static_cast<size_t>(*v);
             if (!widget.tint_blend) {
