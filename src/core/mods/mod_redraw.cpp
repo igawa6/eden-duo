@@ -174,6 +174,19 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     // redraws.
     for (const auto& [k, v] : s.floats)
         sig ^= mix(hs(k) ^ mix(static_cast<u64>(std::llround(v * 0.25))));
+    // Runtime 27: an eased/pulsed derived value moves by sub-unit steps (its int form is truncated and
+    // the coarse fold above ignores < 4 units), so each motion entry's float is also folded at
+    // 1/1024 unit: a Bar over a small span (0..1, 0..3) still redraws every visible fill step and
+    // its settled frame. Motion values are deterministic (no jitter), so the fine step costs
+    // nothing at rest. Only packages with ease/pulse entries pay this loop.
+    for (const auto& d : manifest.derived) {
+        if (!d.IsMotion()) {
+            continue;
+        }
+        if (const auto it = s.floats.find(d.name); it != s.floats.end()) {
+            sig ^= mix(hs(d.name) ^ mix(static_cast<u64>(std::llround(it->second * 1024.0))) ^ 0x6A);
+        }
+    }
     sig ^= mix(water_gen * 0x100000001B3ULL + wall_gen * 0x9E3779B1u +
                zone_gen * 0xA24BAED4963EE407ULL + marker_gen * 0x2545F4914F6CDD1DULL + 0x1234);
     // Only pages with visible time-dependent content receive an animation epoch. The previous
@@ -332,6 +345,15 @@ u64 ModRuntime::WidgetDependencyHash(const Widget& w, const StateSnapshot& s,
     // on Widget is named close to `bind` but this one picks text out of `text_map` instead of
     // formatting a number. ---
     add(w.bind);
+    // Runtime 27: a Bar bound to an ease/pulse derived value fills by its float form (sub-unit
+    // steps), which `add` above skips when the int form exists; fold the float at 1/1024 unit
+    // too (a coarser step skips fill changes and the settled frame on a small-span bar).
+    if (w.type == WidgetType::Bar && !w.bind.empty() && !manifest.derived.empty() &&
+        IsMotionDerived(manifest.derived, w.bind)) {
+        if (const auto it = s.floats.find(w.bind); it != s.floats.end()) {
+            fold(MixHash(static_cast<u64>(std::llround(it->second * 1024.0))) ^ 5);
+        }
+    }
     add(w.max_bind);
     add(w.bind_text);
     add(w.fill_bind);
@@ -905,7 +927,10 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
     // throttle no longer needs trading away for it. This gate still only decides how often a redraw
     // is ATTEMPTED; the dirty-flag/signature check right below still drops idle ticks to 0 Hz
     // regardless of this rate.
-    const bool animating_now = page_anim.active || page_anim_request.has_value() || group_moving;
+    // Runtime 27: a derived ease / pulse that is still moving (derived_motion) counts like a group
+    // slide: republish at anim_hz, and stop (idle cost 0) once every one has settled.
+    const bool animating_now =
+        page_anim.active || page_anim_request.has_value() || group_moving || derived_motion;
     const bool publish_tick = (tick_count % 2) == 0;
     if (!publish_tick && !(animating_now && manifest.anim_hz >= 60)) {
         return; // ~30 Hz republish (composite too): presenting the aux every frame halves fps.

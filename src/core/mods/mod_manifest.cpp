@@ -404,6 +404,8 @@ void ParsePoints(const nlohmann::json& points_json, Manifest& manifest) {
     }
 }
 
+Easing ParseEasing(const nlohmann::json& j, const char* key, Easing fallback);
+
 /// "derived": [{"name", "terms": [[src, factor], ...], "add", "floor"|"round"} or
 /// {"name", "hold_last_nonzero": src, "hold_gate": gate}]. An entry replaces an earlier one of
 /// the same name, which is how the data file (parsed after the manifest) wins a clash.
@@ -522,6 +524,28 @@ void ParseDerived(const nlohmann::json& list, std::vector<DerivedPoint>& out) {
                 LOG_WARNING(Core, "DSMod: derived '{}': expr \"{}\": {} (publishes 0)", entry.name,
                             entry.expr, entry.expr_program->error);
             }
+        }
+        // Runtime 27: "ease": "<source>" and "pulse": "<source>" (mod_ease.h) with "ms" (default
+        // 200), "easing" (default ease_out; linear / ease_in / ease_out / ease_in_out / back_out)
+        // and, for a pulse, "from" (1000), "peak" (1150) and "peak_at" (0..1, default 0.4).
+        // "floor" / "round" above apply to the published value.
+        const bool has_ease = d.contains("ease") && d.at("ease").is_string() &&
+                              !d.at("ease").get<std::string>().empty();
+        const bool has_pulse = d.contains("pulse") && d.at("pulse").is_string() &&
+                               !d.at("pulse").get<std::string>().empty();
+        if (has_ease || has_pulse) {
+            if (has_ease) {
+                entry.ease_source = d.at("ease").get<std::string>();
+            } else {
+                entry.pulse_source = d.at("pulse").get<std::string>();
+            }
+            entry.motion_ms = static_cast<u32>(
+                std::clamp(d.contains("ms") ? number(d.at("ms"), 200.0) : 200.0, 0.0, 60000.0));
+            entry.motion_easing = ParseEasing(d, "easing", Easing::EaseOut);
+            entry.pulse_from = d.contains("from") ? number(d.at("from"), 1000.0) : 1000.0;
+            entry.pulse_peak = d.contains("peak") ? number(d.at("peak"), 1150.0) : 1150.0;
+            entry.pulse_peak_at = std::clamp(
+                d.contains("peak_at") ? number(d.at("peak_at"), 0.4) : 0.4, 0.0, 1.0);
         }
         const auto same = std::ranges::find(out, entry.name, &DerivedPoint::name);
         if (same != out.end()) {
@@ -685,8 +709,14 @@ Easing ParseEasing(const nlohmann::json& j, const char* key, Easing fallback) {
     if (text == "ease_in_out") {
         return Easing::EaseInOut;
     }
-    LOG_WARNING(Core, "DSMod: easing '{}' not understood (linear/ease_in/ease_out/ease_in_out)",
-                text);
+    // Runtime 27: overshoots the end once and settles (an older runtime warns and keeps the
+    // fallback).
+    if (text == "back_out") {
+        return Easing::BackOut;
+    }
+    LOG_WARNING(
+        Core, "DSMod: easing '{}' not understood (linear/ease_in/ease_out/ease_in_out/back_out)",
+        text);
     return fallback;
 }
 
@@ -3057,6 +3087,8 @@ void ModRuntime::ReloadManifest() {
     }
     derived_index.clear();
     derived_held.clear();
+    derived_ease.clear(); // runtime 27: ease / pulse state belongs to the old manifest
+    derived_motion = false;
     // Caches keyed by the old manifest's objects or its symbols.
     text_scan_cache.clear();
     text_scan_attempt.clear();

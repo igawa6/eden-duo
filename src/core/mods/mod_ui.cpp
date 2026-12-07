@@ -35,6 +35,7 @@
 #include <format>
 
 #include "common/logging.h"
+#include "core/mods/mod_ease.h"
 #include "core/mods/mod_ui.h"
 #include "core/mods/mod_ui_internal.h"
 #include "core/mods/mod_view_default.h"
@@ -563,16 +564,25 @@ void DrawBar(const WidgetDrawContext& ctx) {
     canvas.FillRect(x, y, rw, rh, widget.bg);
     const s64 span = maximum > 0 ? maximum : 1;
     const s64 clamped = std::clamp<s64>(value, 0, span);
+    // Runtime 27: a Bar bound to an ease/pulse derived value fills by the float form (sub-unit
+    // steps): px = rw * value / span, truncated like the int path. Every other Bar has no
+    // value_exact and takes the integer path unchanged.
+    const auto fill_px = [&](s32 length) -> s32 {
+        if (ctx.value_exact && std::isfinite(*ctx.value_exact)) {
+            const f64 c = std::clamp(*ctx.value_exact, 0.0, static_cast<f64>(span));
+            return static_cast<s32>(static_cast<f64>(length) * c / static_cast<f64>(span));
+        }
+        return static_cast<s32>(static_cast<s64>(length) * clamped / span);
+    };
     if (widget.fill_dir == BarFillDir::Right && widget.fill_image.empty()) {
-        const s32 filled = static_cast<s32>(static_cast<s64>(rw) * clamped / span);
+        const s32 filled = fill_px(rw);
         canvas.FillRect(x, y, filled, rh, widget.color);
         canvas.FrameRect(x, y, rw, rh, widget.frame, widget.color);
         return;
     }
     // Runtime 16: the filled part, from the side `fill_dir` names.
     const bool vertical = widget.fill_dir == BarFillDir::Up || widget.fill_dir == BarFillDir::Down;
-    const s32 filled =
-        static_cast<s32>(static_cast<s64>(vertical ? rh : rw) * clamped / span);
+    const s32 filled = fill_px(vertical ? rh : rw);
     std::array<s32, 4> part{x, y, filled, rh};
     switch (widget.fill_dir) {
     case BarFillDir::Left:
@@ -1395,6 +1405,15 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
             canvas.SetClip(widget_clip[0], widget_clip[1], widget_clip[2], widget_clip[3]);
             canvas.SetLayerOpacity(widget_alpha);
         }
+        // Runtime 27: a Bar bound to an ease/pulse derived value reads the float form of its bind
+        // (see DrawBar); any other widget or bind leaves it empty.
+        std::optional<f64> value_exact;
+        if (widget.type == WidgetType::Bar && !widget.bind.empty() && !manifest.derived.empty() &&
+            IsMotionDerived(manifest.derived, widget.bind)) {
+            if (const auto it = snapshot.floats.find(widget.bind); it != snapshot.floats.end()) {
+                value_exact = it->second;
+            }
+        }
         const WidgetDrawContext ctx{.canvas = canvas,
                                     .manifest = manifest,
                                     .page = page,
@@ -1418,7 +1437,8 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                     .rh = rh,
                                     .value = value,
                                     .maximum = maximum,
-                                    .image_fallback = image_fallback};
+                                    .image_fallback = image_fallback,
+                                    .value_exact = value_exact};
         canvas.SetTextEffects(widget.text_outline, widget.text_outline_px, widget.text_rise);
         canvas.SetTextSlant(widget.text_slant);
         switch (widget.type) {
