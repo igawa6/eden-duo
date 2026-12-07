@@ -261,11 +261,29 @@ TEST_CASE("DSMod runtime 27: tint_blend mixes neighbouring colours per channel, 
     REQUIRE(WidgetTint(w, s, White) == 0xFF000000u);
     s.floats["t"] = 2.5;
     REQUIRE(WidgetTint(w, s, White) == 0xFF000000u);
-    // Past the end or below zero: the fallback.
+    // An overshoot of up to 1 beyond either end (an eased bind) clamps to the end colour.
+    s.floats["t"] = -0.1;
+    REQUIRE(WidgetTint(w, s, White) == 0x00102030u);
+    s.floats["t"] = -1.0;
+    REQUIRE(WidgetTint(w, s, White) == 0x00102030u);
+    s.floats["t"] = 2.1;
+    REQUIRE(WidgetTint(w, s, White) == 0xFF000000u);
+    s.floats["t"] = 3.0;
+    REQUIRE(WidgetTint(w, s, White) == 0xFF000000u);
+    // More than 1 beyond either end: the fallback.
+    s.floats["t"] = 3.1;
+    REQUIRE(WidgetTint(w, s, White) == White);
+    s.floats["t"] = -1.1;
+    REQUIRE(WidgetTint(w, s, White) == White);
+    // Without tint_blend the same overshoot still falls back.
+    w.tint_blend = false;
+    s.floats["t"] = -0.1;
+    REQUIRE(WidgetTint(w, s, White) == White);
+    s.floats["t"] = 2.1;
+    REQUIRE(WidgetTint(w, s, White) == 0xFF000000u);
     s.floats["t"] = 3.0;
     REQUIRE(WidgetTint(w, s, White) == White);
-    s.floats["t"] = -0.25;
-    REQUIRE(WidgetTint(w, s, White) == White);
+    w.tint_blend = true;
 
     // The float form is read before an integer of the same name (a whole-number int alone
     // still selects its colour).
