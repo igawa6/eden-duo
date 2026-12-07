@@ -348,6 +348,14 @@ f32 Canvas::IconAdvance(char32_t glyph, f32 cap, s32 scale) const {
     return static_cast<f32>(MeasureText(alt, scale));
 }
 
+namespace {
+/// Runtime 26: one edge of a zoomed glyph rect, round(p + (e - p) * z): the same edge maps to the
+/// same pixel whichever rect it bounds, so neighbouring cells and glyphs keep touching.
+s32 ZoomEdge(s32 e, f32 p, f32 z) {
+    return static_cast<s32>(std::lround(p + (static_cast<f32>(e) - p) * z));
+}
+} // namespace
+
 f32 Canvas::DrawIcon(f32 pen, f32 baseline, char32_t glyph, f32 cap, s32 scale, u32 argb) {
     if (IconDrawable(glyph)) {
         const FontGlyph* const g = icon_metrics->Find(glyph);
@@ -355,10 +363,19 @@ f32 Canvas::DrawIcon(f32 pen, f32 baseline, char32_t glyph, f32 cap, s32 scale, 
             icon_metrics->ascent > 0 ? icon_metrics->ascent : icon_metrics->line_height);
         const f32 ratio = TextAscentPx(cap) / icon_ascent;
         if (g->w > 0 && g->h > 0) {
-            const s32 gx = static_cast<s32>(pen + static_cast<f32>(g->bearing_x) * ratio);
-            const s32 gy = static_cast<s32>(baseline - static_cast<f32>(g->bearing_y) * ratio);
-            const s32 gw = std::max(1, static_cast<s32>(static_cast<f32>(g->w) * ratio));
-            const s32 gh = std::max(1, static_cast<s32>(static_cast<f32>(g->h) * ratio));
+            s32 gx = static_cast<s32>(pen + static_cast<f32>(g->bearing_x) * ratio);
+            s32 gy = static_cast<s32>(baseline - static_cast<f32>(g->bearing_y) * ratio);
+            s32 gw = std::max(1, static_cast<s32>(static_cast<f32>(g->w) * ratio));
+            s32 gh = std::max(1, static_cast<s32>(static_cast<f32>(g->h) * ratio));
+            if (text_zoom != 1.0f) {
+                // Runtime 26: the icon's rect scaled about the text pivot; same atlas region.
+                const s32 x1 = ZoomEdge(gx + gw, text_zoom_px, text_zoom);
+                const s32 y1 = ZoomEdge(gy + gh, text_zoom_py, text_zoom);
+                gx = ZoomEdge(gx, text_zoom_px, text_zoom);
+                gy = ZoomEdge(gy, text_zoom_py, text_zoom);
+                gw = std::max(1, x1 - gx);
+                gh = std::max(1, y1 - gy);
+            }
             if (icon_silhouette) {
                 DrawImageMask(gx, gy, gw, gh, *icon_atlas, g->x, g->y, g->w, g->h, argb);
             } else {
@@ -651,6 +668,11 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
     if (scale <= 0) {
         scale = 1;
     }
+    // Runtime 26: a zoom of 0 draws nothing; exactly 1 is the unchanged path below.
+    const bool zoomed = text_zoom != 1.0f;
+    if (zoomed && !(text_zoom > 0.0f)) {
+        return;
+    }
     // Colour tags: always skipped, obeyed only off an outline copy. A package outlines a label
     // with offset copies of it in the outline colour ("outline_copy": everything in one colour);
     // those must not pick up the spans, only the main copy does.
@@ -734,27 +756,42 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
                 const bool digit = cp >= '0' && cp <= '9';
                 const f32 lift = digit ? text_rise * static_cast<f32>(index++) : 0.0f;
                 if (g->w > 0 && g->h > 0) {
-                    const s32 gx = static_cast<s32>(pen + static_cast<f32>(g->bearing_x) * ratio);
-                    const s32 gy = static_cast<s32>(baseline - lift -
-                                                    static_cast<f32>(g->bearing_y) * ratio);
-                    const s32 gw = std::max(1, static_cast<s32>(static_cast<f32>(g->w) * ratio));
-                    const s32 gh = std::max(1, static_cast<s32>(static_cast<f32>(g->h) * ratio));
+                    s32 gx = static_cast<s32>(pen + static_cast<f32>(g->bearing_x) * ratio);
+                    s32 gy = static_cast<s32>(baseline - lift -
+                                              static_cast<f32>(g->bearing_y) * ratio);
+                    s32 gw = std::max(1, static_cast<s32>(static_cast<f32>(g->w) * ratio));
+                    s32 gh = std::max(1, static_cast<s32>(static_cast<f32>(g->h) * ratio));
+                    f32 glyph_base = baseline - lift; // the slant's baseline
+                    f32 ring_scale = 1.0f;
+                    if (zoomed) {
+                        // Runtime 26: the glyph rect (rise included) scaled about the pivot, the
+                        // same atlas region sampled into it; the outline ring grows with it, and
+                        // the slant's baseline moves with the glyph.
+                        const s32 x1 = ZoomEdge(gx + gw, text_zoom_px, text_zoom);
+                        const s32 y1 = ZoomEdge(gy + gh, text_zoom_py, text_zoom);
+                        gx = ZoomEdge(gx, text_zoom_px, text_zoom);
+                        gy = ZoomEdge(gy, text_zoom_py, text_zoom);
+                        gw = std::max(1, x1 - gx);
+                        gh = std::max(1, y1 - gy);
+                        glyph_base = text_zoom_py + (glyph_base - text_zoom_py) * text_zoom;
+                        ring_scale = text_zoom;
+                    }
                     s32 sy = 0;
                     const Image* const atlas = glyph_atlas(*g, sy);
                     if (atlas == nullptr) {
                         // its page is still loading: blank until it lands
                     } else if (pass == 0) {
-                        const f32 r = static_cast<f32>(text_outline_px);
+                        const f32 r = static_cast<f32>(text_outline_px) * ring_scale;
                         for (int k = 0; k < 16; ++k) {
                             const f32 a = static_cast<f32>(k) * 0.39269908f; // 2*pi/16
                             BlitGlyph(gx + static_cast<s32>(std::lround(r * std::cos(a))),
                                       gy + static_cast<s32>(std::lround(r * std::sin(a))), gw, gh,
-                                      *atlas, g->x, sy, g->w, g->h, text_outline, baseline - lift,
+                                      *atlas, g->x, sy, g->w, g->h, text_outline, glyph_base,
                                       true);
                         }
                     } else {
-                        BlitGlyph(gx, gy, gw, gh, *atlas, g->x, sy, g->w, g->h, argb,
-                                  baseline - lift, false);
+                        BlitGlyph(gx, gy, gw, gh, *atlas, g->x, sy, g->w, g->h, argb, glyph_base,
+                                  false);
                     }
                 }
                 pen += static_cast<f32>(g->advance) * ratio;
@@ -790,6 +827,19 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
                     : 0;
             for (s32 bit = 0; bit < 3; ++bit) {
                 if ((g[static_cast<size_t>(row)] & (4 >> bit)) != 0) {
+                    if (zoomed) {
+                        // Runtime 26: the cell's edges mapped about the pivot (touching cells
+                        // keep touching); a cell squeezed to nothing is skipped.
+                        const s32 x0 = ZoomEdge(cx + lean + bit * scale, text_zoom_px, text_zoom);
+                        const s32 x1 =
+                            ZoomEdge(cx + lean + (bit + 1) * scale, text_zoom_px, text_zoom);
+                        const s32 y0 = ZoomEdge(y + row * scale, text_zoom_py, text_zoom);
+                        const s32 y1 = ZoomEdge(y + (row + 1) * scale, text_zoom_py, text_zoom);
+                        if (x1 > x0 && y1 > y0) {
+                            FillRect(x0, y0, x1 - x0, y1 - y0, argb);
+                        }
+                        continue;
+                    }
                     FillRect(cx + lean + bit * scale, y + row * scale, scale, scale, argb);
                 }
             }
