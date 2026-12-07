@@ -61,6 +61,7 @@
 #include "core/mods/dsmod_module_extensions.h"
 #include "core/mods/mod_chart.h"
 #include "core/mods/mod_clock.h"
+#include "core/mods/mod_ease.h"
 #include "core/mods/mod_font_epoch.h"
 #include "core/mods/mod_host_values.h"
 #include "core/mods/mod_input_hold.h"
@@ -233,6 +234,13 @@ namespace Core::Mods {
 ///          "tint_blend": true on any widget with "tint_colors" blends a fractional bound value
 ///          between the two neighbouring colours per channel (alpha too). Older runtimes ignore
 ///          the keys on text and maps and truncate the index.
+///          Eased values: derived entries {"ease": "<source>", "ms", "easing"} (the shown value
+///          moves to a changed source over ms; first sight jumps) and {"pulse": "<source>", "ms",
+///          "from", "peak", "peak_at", "easing"} (rests at from, one up-and-back per change), both
+///          on real time (mod_ease.h); "back_out" joins the easing names. A Bar reads the float
+///          form of a bind that an ease / pulse publishes (sub-unit fill steps), and a moving
+///          ease / pulse keeps the page republishing at anim_hz. Older runtimes read the keys as
+///          an empty terms entry (publishes 0).
 inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
@@ -1467,6 +1475,11 @@ private:
     /// "view_custom:...") are recomputed; every other one would republish its first-pass value.
     void EvaluateDerived(StateSnapshot& snapshot, bool volatile_only = false); // mod_state.cpp
     std::unordered_map<std::string, f64> derived_held; ///< hold_last_nonzero memory
+    /// Runtime 26: per ease / pulse entry state (mod_ease.h), by derived name; ReloadManifest
+    /// clears it. `derived_motion`: some ease / pulse was still moving (or settled) in the last
+    /// EvaluateDerived, which keeps PublishUi republishing at anim_hz.
+    std::unordered_map<std::string, EaseState> derived_ease;
+    bool derived_motion{false};
     std::unordered_map<std::string, size_t> derived_index;
     std::vector<u8> derived_done;
     /// Redraw-job inputs shared instead of copied per dispatch (tick thread): one immutable copy of

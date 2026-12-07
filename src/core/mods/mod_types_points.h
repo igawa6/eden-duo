@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "common/common_types.h"
+#include "core/mods/mod_easing.h"
 #include "core/mods/mod_expr.h"
 
 namespace Core::Mods {
@@ -232,6 +233,22 @@ struct DerivedPoint {
     /// load. A program that failed to compile publishes 0. Null program = not an expr entry.
     std::string expr;
     std::shared_ptr<const ExprProgram> expr_program;
+    /// Runtime 26 ease form ("ease": "<source>"): follows the source, moving from the value shown
+    /// to a changed source over `motion_ms` with `motion_easing` (EaseStep, mod_ease.h). Empty = not
+    /// an ease entry. floor / round apply to the published value.
+    std::string ease_source;
+    /// Runtime 26 pulse form ("pulse": "<source>"): publishes `pulse_from` at rest and, when the
+    /// source changes (not on first sight), goes to `pulse_peak` over the first `pulse_peak_at` of
+    /// `motion_ms` (motion_easing) and back over the rest (ease_in_out). Empty = not a pulse entry.
+    std::string pulse_source;
+    u32 motion_ms{200};
+    Easing motion_easing{Easing::EaseOut};
+    f64 pulse_from{1000.0};
+    f64 pulse_peak{1150.0};
+    f64 pulse_peak_at{0.4};
+    [[nodiscard]] bool IsMotion() const {
+        return !ease_source.empty() || !pulse_source.empty();
+    }
 };
 
 } // namespace Core::Mods
