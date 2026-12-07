@@ -91,9 +91,38 @@ std::array<s32, 4> TransformedImageBounds(s32 x, s32 y, s32 rw, s32 rh, float de
 
 u32 WidgetTint(const Widget& widget, const StateSnapshot& snapshot, u32 fallback) {
     if (!widget.tint_bind.empty() && !widget.tint_colors.empty()) {
-        if (const auto v = SnapshotNumber(snapshot, widget.tint_bind);
-            v.has_value() && *v >= 0.0 && *v < static_cast<f64>(widget.tint_colors.size())) {
-            return widget.tint_colors[static_cast<size_t>(*v)];
+        // Runtime 26: with tint_blend the float form of the bound value is read first (an int
+        // point of the same name is the fallback), since SnapshotNumber would take the int form
+        // and lose the fraction; without it the lookup is exactly as before.
+        std::optional<f64> v;
+        if (widget.tint_blend) {
+            if (const auto f = snapshot.floats.find(widget.tint_bind); f != snapshot.floats.end()) {
+                v = f->second;
+            }
+        }
+        if (!v.has_value()) {
+            v = SnapshotNumber(snapshot, widget.tint_bind);
+        }
+        if (v.has_value() && *v >= 0.0 && *v < static_cast<f64>(widget.tint_colors.size())) {
+            const size_t lo = static_cast<size_t>(*v);
+            if (!widget.tint_blend) {
+                return widget.tint_colors[lo];
+            }
+            // Runtime 26: index 2.25 = 75% colours[2] + 25% colours[3], per channel incl. alpha.
+            const size_t hi = std::min(lo + 1, widget.tint_colors.size() - 1);
+            const f64 frac = *v - static_cast<f64>(lo);
+            const u32 a = widget.tint_colors[lo], b = widget.tint_colors[hi];
+            if (a == b || frac <= 0.0) {
+                return a;
+            }
+            u32 out = 0;
+            for (u32 shift = 0; shift < 32; shift += 8) {
+                const f64 ca = static_cast<f64>((a >> shift) & 0xFFu);
+                const f64 cb = static_cast<f64>((b >> shift) & 0xFFu);
+                const s64 c = std::clamp<s64>(std::llround(ca + (cb - ca) * frac), 0, 255);
+                out |= static_cast<u32>(c) << shift;
+            }
+            return out;
         }
     }
     return widget.has_tint ? widget.tint : fallback;
