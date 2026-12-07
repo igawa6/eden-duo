@@ -942,6 +942,18 @@ private:
         module_asset_times;
     std::unordered_map<std::string, u64> module_asset_used;
     size_t module_asset_bytes{};
+    /// Module image keys a consumer other than an Image widget's draw (ImageAsk::Other: a map,
+    /// bar, pips sprite, font, composite layer, ...) asked for while they were not cached. Their
+    /// landing repaints the whole page. Guarded by module_asset_mutex; capped
+    /// (module_asset_other_overflow = some were not recorded: the next landings repaint the whole
+    /// page until nothing is pending).
+    std::unordered_set<std::string> module_asset_other_asks;
+    bool module_asset_other_overflow{false};
+    /// (Tick thread) Module pictures landed since the last BuildRenderExtras that only Image
+    /// widgets asked for, and the asset_epoch bumps those landings made. The landing repaints only
+    /// the visible Image widgets drawing them (AttributeLandedImages).
+    std::vector<std::string> module_landed_keys;
+    u64 module_landed_bumps{0};
     std::mutex module_romfs_mutex;
     /// Serializes every call into the module's load_image (the module asset worker and the Nx
     /// worker's "module:" composite layers) with module shutdown.
