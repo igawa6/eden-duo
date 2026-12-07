@@ -804,11 +804,9 @@ void ParseNav(const nlohmann::json& json, NavConfig& out) {
 /// Runtime 16: image transforms and fills ("rotate", "rotate_bind", "pivot", "scale_bind",
 /// "tint", "tint_bind", "tint_colors", "fill", "slice", "fill_dir", Bar "image"). Every key is
 /// optional and its absence leaves the widget exactly as before runtime 16. Runtime 26: it runs
-/// for every widget type, so "scale_bind" and "pivot" also reach a Label / Value / Button (their
-/// text zoom, see WidgetTextZoom); no text-specific parsing is needed.
-/// optional and its absence leaves the widget exactly as before runtime 16. Runtime 26 adds
-/// "tint_blend", and tint / tint_bind / tint_colors also colour Label / Value / Button text and
-/// tint a Map's base picture (this runs for every widget type, so no type gate here).
+/// for every widget type (no type gate here), so "scale_bind" and "pivot" also reach a Label /
+/// Value / Button (their text zoom, see WidgetTextZoom), tint / tint_bind / tint_colors also
+/// colour Label / Value / Button text and tint a Map's base picture, and "tint_blend" is new.
 void ParseImageStyleKeys(const nlohmann::json& w, Widget& widget) {
     const auto number = [](const nlohmann::json& v) {
         return v.is_number() ? v.get<f64>() : static_cast<f64>(ParseNumber(v));

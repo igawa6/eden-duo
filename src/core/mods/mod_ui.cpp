@@ -506,7 +506,7 @@ void DrawLabel(const WidgetDrawContext& ctx) {
                 scale * 5 + std::max<s32>(0, static_cast<s32>(lines.size()) - 1) * pitch;
             BeginTextZoom(ctx, AlignedLeft(tx, widest, widget.align), ty, widest, height);
         }
-        canvas.DrawTextBlock(tx, ty, *shown, scale, widget.color, widget.align, widget.wrap_width,
+        canvas.DrawTextBlock(tx, ty, *shown, scale, text_color, widget.align, widget.wrap_width,
                              widget.max_lines, widget.line_gap);
     } else {
         if (!widget.scale_bind.empty()) {
@@ -514,10 +514,6 @@ void DrawLabel(const WidgetDrawContext& ctx) {
             const s32 w = canvas.MeasureText(*shown, scale);
             BeginTextZoom(ctx, AlignedLeft(tx, w, widget.align), ty, w, scale * 5);
         }
-        canvas.DrawTextAligned(tx, ty, *shown, scale, widget.color, widget.align);
-        canvas.DrawTextBlock(tx, ty, *shown, scale, text_color, widget.align, widget.wrap_width,
-                             widget.max_lines, widget.line_gap);
-    } else {
         canvas.DrawTextAligned(tx, ty, *shown, scale, text_color, widget.align);
     }
     canvas.SetOutlineCopy(false);
@@ -597,18 +593,14 @@ void DrawValue(const WidgetDrawContext& ctx) {
             const s32 w = canvas.MeasureText(buf, widget.text_scale);
             BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, widget.color, widget.align);
+        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, text_color, widget.align);
     } else {
         const std::string line = std::string{buf} + widget.suffix;
         if (!widget.scale_bind.empty()) {
             const s32 w = canvas.MeasureText(line, widget.text_scale);
             BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x, ty, line, widget.text_scale, widget.color, widget.align);
-        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, text_color, widget.align);
-    } else {
-        canvas.DrawTextAligned(x, ty, std::string{buf} + widget.suffix, widget.text_scale,
-                               text_color, widget.align);
+        canvas.DrawTextAligned(x, ty, line, widget.text_scale, text_color, widget.align);
     }
     canvas.SetIconSilhouette(false);
     canvas.SetOutlineCopy(false);
@@ -857,6 +849,9 @@ void DrawButton(const WidgetDrawContext& ctx) {
         canvas.FillRect(x, y, rw, rh, widget.bg);
         canvas.FrameRect(x, y, rw, rh, border, widget.color);
     }
+    // Runtime 26: tint / tint_bind replace `color` as the caption's colour; the frame / pill
+    // border above keeps `color`.
+    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     // Runtime 26: the caption zooms about its own middle (or `pivot`); the box and border stay.
     const s32 caption_w =
         widget.scale_bind.empty() ? 0 : canvas.MeasureText(widget.text, widget.text_scale);
@@ -866,13 +861,7 @@ void DrawButton(const WidgetDrawContext& ctx) {
             BeginTextZoom(ctx, AlignedLeft(x + rw / 2, caption_w, 1), cy, caption_w,
                           widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x + rw / 2, cy, widget.text, widget.text_scale, widget.color, 1);
-    // Runtime 26: tint / tint_bind replace `color` as the caption's colour; the frame / pill
-    // border above keeps `color`.
-    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
-    if (widget.align == 1) {
-        canvas.DrawTextAligned(x + rw / 2, y + (rh - widget.text_scale * 5) / 2, widget.text,
-                               widget.text_scale, text_color, 1);
+        canvas.DrawTextAligned(x + rw / 2, cy, widget.text, widget.text_scale, text_color, 1);
     } else {
         if (!widget.scale_bind.empty()) {
             BeginTextZoom(ctx, x + widget.text_inset, y + widget.text_inset, caption_w,
