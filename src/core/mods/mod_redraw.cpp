@@ -963,7 +963,10 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
     // the whole page is repainted whatever the dirty scan finds -- the scan tracks bound values,
     // not these.
     const bool full_owed = !ui_signature_valid;
-    const bool sig_changed = full_owed || sig != last_ui_signature || render_extras.glide_owed;
+    // Runtime 26: module pictures that landed for Image widgets only (DrainModuleImages) leave the
+    // signature valid; BuildRenderExtras repaints the widgets drawing them.
+    const bool sig_changed = full_owed || sig != last_ui_signature || render_extras.glide_owed ||
+                             !module_landed_keys.empty();
     if ((page_anim.active || page_anim_request.has_value()) &&
         DrivePageTransition(snapshot, sig, target_w, target_h)) {
         return; // this tick's transition frame is published
@@ -2370,6 +2373,73 @@ std::array<s32, 4> RectsBox(const std::vector<std::array<s32, 4>>& rects) {
 }
 } // namespace
 
+LandedImageRepaint AttributeLandedImages(const std::vector<const Widget*>& widgets,
+                                         const StateSnapshot& snapshot, const Manifest& manifest,
+                                         const std::vector<std::string>& keys, u32 canvas_w,
+                                         u32 canvas_h, const FontMetrics* font,
+                                         const RenderExtras* extras) {
+    // Runtime 26: a landed module picture repaints only the Image widgets that draw it.
+    LandedImageRepaint out;
+    std::vector<bool> named(keys.size(), false);
+    const auto key_index = [&keys](const std::string& source) -> size_t {
+        for (size_t k = 0; k < keys.size(); ++k) {
+            if (keys[k] == source) {
+                return k;
+            }
+        }
+        return keys.size();
+    };
+    for (const Widget* const wp : widgets) {
+        if (wp == nullptr || wp->type != WidgetType::Image) {
+            continue;
+        }
+        const Widget& w = *wp;
+        // The same key DrawImage (empty_src, then the resolved source) and the preload ask use.
+        const s64 value = w.bind.empty() ? 0 : snapshot.GetInt(w.bind);
+        std::string formatted;
+        const std::string* const source =
+            ResolveImageSource(w, value, snapshot, manifest, formatted);
+        size_t hit_source = source != nullptr && !source->empty() ? key_index(*source) : keys.size();
+        size_t hit_under = !w.empty_src.empty() ? key_index(w.empty_src) : keys.size();
+        if (hit_source == keys.size() && hit_under == keys.size()) {
+            continue;
+        }
+        for (const size_t k : {hit_source, hit_under}) {
+            if (k < keys.size()) {
+                named[k] = true;
+            }
+        }
+        // Visibility exactly as RenderPage decides it: a hidden widget (a preload) repaints nothing.
+        const RenderAnimGroup* const group =
+            extras != nullptr && w.anim ? extras->Find(w.anim->key) : nullptr;
+        const bool hidden = group != nullptr
+                                ? !group->shown ||
+                                      WidgetHiddenHolding(w, snapshot, w.anim->gate.point)
+                                : WidgetHidden(w, snapshot);
+        if (hidden) {
+            continue;
+        }
+        auto r = WidgetEffectiveRect(w, canvas_w, canvas_h, snapshot, manifest, font, true);
+        // Mid-slide: the group's widgets draw at this frame's offset (an unsized picture is drawn
+        // centred on the canvas, without it).
+        if (group != nullptr && group->moving && (w.rect[2] != 0 || w.rect[3] != 0)) {
+            r[0] += group->dx;
+            r[1] += group->dy;
+        }
+        if (r[2] > 0 && r[3] > 0) {
+            out.rects.push_back(r);
+        }
+    }
+    for (const bool n : named) {
+        if (!n) {
+            out.attributed = false; // a font, composite layer, map raster, bar, pips, ... key
+            out.rects.clear();
+            break;
+        }
+    }
+    return out;
+}
+
 std::array<s32, 4> ModRuntime::BuildRenderExtras(const StateSnapshot& snapshot,
                                                  bool widgets_may_be_dirty, u32 target_w,
                                                  u32 target_h) {
@@ -2466,6 +2536,43 @@ std::array<s32, 4> ModRuntime::BuildRenderExtras(const StateSnapshot& snapshot,
         VideoCore::DSMod::DsmodEnvFlag("EDEN_DSMOD_FORCE_FULL_REDRAW", false);
     if (force_full_redraw) {
         render_extras.maps.clear();
+    }
+    // Runtime 26: module pictures that landed since the last publish and only Image widgets
+    // asked for (DrainModuleImages). Repaint the visible Image widgets drawing them (at this
+    // frame's group offsets, computed above) instead of the whole page; a key only a hidden
+    // preload names repaints nothing. A key no Image widget of this page names, a page change or
+    // the force-full kill switch keeps the whole-page repaint (as a non-Image landing does).
+    if (!module_landed_keys.empty()) {
+        bool attributed = false;
+        if (!force_full_redraw && current_page < manifest.pages.size() && target_w > 0 &&
+            target_h > 0 && widget_sig_page == current_page &&
+            widget_sig.size() == manifest.pages[current_page].widgets.size()) {
+            const auto& page = manifest.pages[current_page];
+            std::vector<Widget> slots;
+            std::vector<const Widget*> refs;
+            ExpandWidgetRefsInto(page, snapshot, slots, refs);
+            const LandedImageRepaint repaint = AttributeLandedImages(
+                refs, snapshot, manifest, module_landed_keys, target_w, target_h,
+                font_metrics.Valid() ? &font_metrics : nullptr, &render_extras);
+            if (repaint.attributed) {
+                attributed = true;
+                for (const auto& r : repaint.rects) {
+                    add_rect(r[0], r[1], r[2], r[3]);
+                }
+                // These landings are accounted for: the dirty scan below must not turn them into a
+                // whole-canvas rect (it would, on a later redraw, for an epoch it has not seen).
+                if (widget_sig_asset_epoch + module_landed_bumps == asset_epoch) {
+                    widget_sig_asset_epoch = asset_epoch;
+                }
+            }
+        }
+        if (!attributed) {
+            // As before runtime 26: the whole page, this publish.
+            module_images_landed = true;
+            add_rect(0, 0, static_cast<s32>(target_w), static_cast<s32>(target_h));
+        }
+        module_landed_keys.clear();
+        module_landed_bumps = 0;
     }
     if (!force_full_redraw && current_page < manifest.pages.size() && target_w > 0 &&
         target_h > 0) {

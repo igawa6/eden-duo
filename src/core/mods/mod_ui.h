@@ -50,6 +50,27 @@ struct Image {
 /// thread; a shared_ptr keeps the Image alive for exactly as long as the caller holds this return
 /// value, regardless of what the cache does meanwhile).
 using ImageProvider = std::function<std::shared_ptr<const Image>(const std::string& src)>;
+/// Runtime 26: why an ImageProvider is being called, per thread, so the runtime can tell an
+/// on-screen Image widget's picture from a hidden "preload" widget's and from everything else
+/// (a map raster, a bar or pips sprite, a highlight). Set around the call by ImageAskScope;
+/// `Other` when nothing set it.
+enum class ImageAsk : u8 {
+    Other,   ///< any ask the landed-picture attribution cannot pin to an Image widget
+    Drawn,   ///< an Image widget's own resolved picture (or its empty_src), drawn this pass
+    Preload, ///< a hidden "preload" Image widget's picture, asked for but not drawn
+};
+ImageAsk CurrentImageAsk();
+/// Sets CurrentImageAsk() on this thread for its lifetime (the previous kind is restored).
+class ImageAskScope {
+public:
+    explicit ImageAskScope(ImageAsk kind);
+    ~ImageAskScope();
+    ImageAskScope(const ImageAskScope&) = delete;
+    ImageAskScope& operator=(const ImageAskScope&) = delete;
+
+private:
+    ImageAsk previous;
+};
 /// Resolves a text reference ("msbt:<alias>#<label>") to its decoded text, or nullptr while it is
 /// not available (yet). The runtime owns the strings; the renderer only borrows -- but "borrows"
 /// now means holding a ref-counted shared_ptr (aliased onto the msbt bucket's own label-map
@@ -738,6 +759,35 @@ std::array<s32, 4> WidgetPaintBounds(const Widget& widget, s32 x, s32 y, s32 rw,
 /// WidgetHidden with one point held open (a group sliding out keeps its gated widgets drawn).
 bool WidgetHiddenHolding(const Widget& widget, const StateSnapshot& snapshot,
                          const std::string& held_point);
+/// The picture key an Image widget draws for this snapshot: `src`, else its `src_names` /
+/// `src_thresholds` / `src_format` pick from `value` (the widget's `bind` value), else its
+/// `src_bind` text mapped through the manifest's sprite_map (or a raw "module:" key). nullptr
+/// when it draws no picture (an unpublished src_bind, an unmapped name, an unusable format).
+/// `formatted` holds a src_format result the return value may point into. Shared by DrawImage,
+/// the runtime 26 preload ask and landed-picture attribution, so all three name the same key.
+const std::string* ResolveImageSource(const Widget& widget, s64 value,
+                                      const StateSnapshot& snapshot, const Manifest& manifest,
+                                      std::string& formatted);
+/// ResolveImageSource with the widget's own `bind` value, as a copy ("" = no picture).
+std::string ResolveImageSource(const Widget& widget, const StateSnapshot& snapshot,
+                               const Manifest& manifest);
+/// Runtime 26: what a module picture that just landed must repaint. `rects` are the effective
+/// rects ({x, y, w, h}, offset by a moving anim group's dx / dy) of the visible Image widgets
+/// among `widgets` (the page's expanded widgets) whose resolved source or empty_src is one of
+/// `keys`; a key only hidden widgets name (a preload) adds none. `attributed` is false when some
+/// key no Image widget of `widgets` names (the caller then repaints the whole page).
+struct LandedImageRepaint {
+    bool attributed{true};
+    std::vector<std::array<s32, 4>> rects;
+};
+/// Runtime 26: see LandedImageRepaint. Visibility is RenderPage's (an anim group in `extras`
+/// that is not shown, WidgetHiddenHolding / WidgetHidden); `font` sizes nothing an Image uses but
+/// is passed through to the shared effective-rect rule. Defined in mod_redraw.cpp.
+LandedImageRepaint AttributeLandedImages(const std::vector<const Widget*>& widgets,
+                                         const StateSnapshot& snapshot, const Manifest& manifest,
+                                         const std::vector<std::string>& keys, u32 canvas_w,
+                                         u32 canvas_h, const FontMetrics* font,
+                                         const RenderExtras* extras);
 /// The plain stand-in the canvas draws for a code point its font lacks (’ -> ', é -> e), 0 = none.
 char32_t TextFallbackCodepoint(char32_t c);
 /// Bytes of `text` taken by colour tags (Canvas::SetColorMarkup): they draw nothing.
