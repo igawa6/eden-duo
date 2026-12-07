@@ -438,11 +438,24 @@ void ModRuntime::StartModuleAssetWorker() {
 
 void ModRuntime::DrainModuleImages() {
     std::unordered_map<std::string, Image> ready;
+    // Whether every landed key was asked for only by Image widgets, so the next redraw can repaint
+    // just the widgets drawing them instead of the whole page.
+    bool attributable = true;
     {
         std::scoped_lock lock{module_asset_mutex};
         ready.swap(module_asset_completed);
-        for (const auto& [key, image] : ready)
+        for (const auto& [key, image] : ready) {
             module_asset_pending.erase(key);
+            if (module_asset_other_asks.erase(key) > 0) {
+                attributable = false;
+            }
+        }
+        if (module_asset_other_overflow) {
+            attributable = false;
+            if (module_asset_pending.empty()) {
+                module_asset_other_overflow = false; // nothing unrecorded can still land
+            }
+        }
         if (ImageTimingEnabled()) {
             const auto now = std::chrono::steady_clock::now();
             const auto ms = [](auto d) {
@@ -492,6 +505,36 @@ void ModRuntime::DrainModuleImages() {
             module_asset_used[key] = tick_count;
             image_cache.insert_or_assign(key, std::make_shared<const Image>(std::move(image)));
         }
+    }
+    {
+        std::scoped_lock lock{module_asset_mutex};
+        // A non-Image draw (map, bar, font, ...) on the redraw worker can ask for a key after the
+        // swap above erased it from pending / other_asks but before the cache insert: it missed,
+        // drew without the picture and queued it again. Its ask is recorded again, so look once
+        // more now that the picture is cached; the entry stays for the re-queued decode.
+        if (attributable) {
+            attributable = !module_asset_other_overflow &&
+                           std::none_of(ready.begin(), ready.end(), [this](const auto& entry) {
+                               return module_asset_other_asks.contains(entry.first);
+                           });
+        }
+    }
+    if (attributable && module_landed_keys.size() + ready.size() > 256) {
+        // No publish has taken the earlier landings for a while; repaint everything.
+        attributable = false;
+        module_landed_keys.clear();
+        module_landed_bumps = 0;
+    }
+    if (attributable) {
+        // Only Image widgets asked for these. The next BuildRenderExtras repaints the visible ones
+        // drawing them, or the whole page when it cannot attribute a key.
+        for (const auto& [key, image] : ready) {
+            module_landed_keys.push_back(key);
+        }
+        ++asset_epoch; // as PumpNxAssets: a page transition in flight repaints once the image lands
+        ++module_landed_bumps;
+        module_asset_cv.notify_all();
+        return;
     }
     ui_signature_valid = false;
     ++asset_epoch; // as PumpNxAssets: a page transition in flight repaints once the image lands
@@ -561,6 +604,20 @@ std::shared_ptr<const Image> ModRuntime::GetModuleImage(const std::string& key) 
     if (!module_asset_worker.joinable())
         return nullptr;
     std::scoped_lock lock{module_asset_mutex};
+    // Who is waiting for this key decides what its landing repaints (DrainModuleImages): any ask
+    // that is not an Image widget's own draw is remembered, and its landing repaints the page.
+    if (CurrentImageAsk() == ImageAsk::Other && !module_asset_other_asks.contains(key)) {
+        if (module_asset_other_asks.size() >= 256) {
+            std::erase_if(module_asset_other_asks, [this](const std::string& k) {
+                return !module_asset_pending.contains(k) && !module_asset_completed.contains(k);
+            });
+        }
+        if (module_asset_other_asks.size() < 256) {
+            module_asset_other_asks.insert(key);
+        } else {
+            module_asset_other_overflow = true;
+        }
+    }
     if (const auto failed = module_asset_failed.find(key); failed != module_asset_failed.end()) {
         // Retry a failed key after 2 s, 4 s, 6 s, 8 s; give up after 5 attempts.
         constexpr u32 MaxAttempts = 5;
