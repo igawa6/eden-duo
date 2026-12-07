@@ -715,9 +715,6 @@ ModRuntime::ActionResult ModRuntime::RunAction(const Action& action, const State
             return ActionResult::Skipped;
         }
         current_page = *target;
-        if (current_page != before) {
-            NotePageShown(); // runtime 27: pictures not drawn since are the preload's to evict
-        }
         if (current_page != before && action.transition != PageTransition::None &&
             action.duration_ms > 0) {
             std::array<s32, 4> origin{}; // {0,0,0,0} = unresolved; DrivePageTransition falls

@@ -505,9 +505,16 @@ void ModRuntime::DrainModuleImages() {
             }
             if (preload_only.contains(key)) {
                 // Runtime 27: a picture only a hidden "preload" widget asked for makes room by
-                // evicting other unused preloads (oldest first), then pictures the shown page has
-                // not drawn since it was shown, never one drawn on it; when that is not enough it
-                // is dropped (refused below) and the budget holds.
+                // evicting pictures that are not on screen (drawn before the last full draw: a
+                // hidden tab group's, the previous page's), least recently used first, then other
+                // unused preloads (oldest first); never a picture drawn in or since the last full
+                // draw. When that is not enough it is dropped (refused below) and the budget
+                // holds. Not-on-screen pictures go first so a preload that just landed is not the
+                // next one evicted by the following preload.
+                std::vector<StaleEviction> stale;
+                const u64 full_draw_tick = module_full_draw_tick.load(std::memory_order_relaxed);
+                MakeRoomForPreload(module_asset_used, module_asset_preloaded, image_cache,
+                                   module_asset_bytes, ImageBudget, bytes, full_draw_tick, stale);
                 while (module_asset_bytes + bytes > ImageBudget &&
                        !module_asset_preloaded.empty()) {
                     const auto victim = std::min_element(
@@ -529,14 +536,11 @@ void ModRuntime::DrainModuleImages() {
                     evicted_preloads.push_back(*victim);
                     module_asset_preloaded.erase(victim);
                 }
-                // Runtime 27: still no room: it may also evict pictures the shown page has not
-                // drawn since it was shown (another page's), least recently used first, never one
-                // drawn on it; with not enough of those it still drops (refused below).
+                // Runtime 27: the preloads evicted above may have freed what the pictures not on
+                // screen could not alone: try those again with them gone.
                 if (module_asset_bytes + bytes > ImageBudget) {
-                    std::vector<StaleEviction> stale;
                     MakeRoomForPreload(module_asset_used, module_asset_preloaded, image_cache,
-                                       module_asset_bytes, ImageBudget, bytes,
-                                       module_page_shown_tick.load(std::memory_order_relaxed),
+                                       module_asset_bytes, ImageBudget, bytes, full_draw_tick,
                                        stale);
                 }
                 if (module_asset_bytes + bytes > ImageBudget) {

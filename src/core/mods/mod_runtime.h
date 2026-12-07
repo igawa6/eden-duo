@@ -965,12 +965,17 @@ private:
     /// Runtime 27: cached pictures that landed for a preload and no draw has used yet; the only
     /// entries a preload-only landing may evict. Guarded by asset_cache_mutex.
     std::unordered_set<std::string> module_asset_preloaded;
-    /// Runtime 27: the tick the shown page was shown (set on every page change and canvas change,
-    /// NotePageShown). A picture whose last use (module_asset_used) is older was not drawn since,
-    /// so a preload-only landing may evict it (MakeRoomForPreload, mod_image_budget.h).
-    std::atomic<u64> module_page_shown_tick{0};
-    void NotePageShown() {
-        module_page_shown_tick.store(tick_count, std::memory_order_relaxed);
+    /// Runtime 27: the tick the last complete (non-partial) draw of the page started (set when
+    /// that draw finishes, NoteFullDraw; only ever raised). Every visible picture is drawn by a
+    /// full draw and anything shown after it is drawn after it, so a picture whose last use
+    /// (module_asset_used) is older is not on screen: a preload-only landing may evict it
+    /// (MakeRoomForPreload, mod_image_budget.h). Written by the redraw worker and the tick thread.
+    std::atomic<u64> module_full_draw_tick{0};
+    void NoteFullDraw(u64 started) {
+        u64 seen = module_full_draw_tick.load(std::memory_order_relaxed);
+        while (seen < started && !module_full_draw_tick.compare_exchange_weak(
+                                     seen, started, std::memory_order_relaxed)) {
+        }
     }
     /// (Tick thread) Module pictures landed since the last BuildRenderExtras that only Image
     /// widgets asked for, and the asset_epoch bumps those landings made. The landing repaints only

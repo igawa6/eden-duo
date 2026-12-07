@@ -26,17 +26,21 @@ struct StaleEviction {
 };
 
 /// A preload-only picture of `incoming` bytes needs room and the budget is full of pictures draws
-/// used. It may evict the ones the current page has not drawn since it was shown (their last use
-/// in `used`, a tick, is older than `page_shown_tick`), least recently used first; one drawn since
-/// the page was shown (use tick >= page_shown_tick) is never evicted. Evicts nothing and returns
-/// false when every such picture together would still not make room (the preload is dropped and
-/// the budget holds); returns true when it fits, evicting only as many as needed. Evicted keys are
-/// removed from `used`, `preloaded` and `cache`, `held` shrinks by their bytes and they are
-/// appended to `evicted`. A drawn picture is not refused afterwards: its page asks for it again.
+/// used. It may evict the ones that are not on screen: those whose last use in `used` (a tick) is
+/// older than `last_full_draw_tick`, the tick the last complete (non-partial) draw of the page
+/// started. Every visible picture is drawn by a full draw, and anything shown since is drawn since,
+/// so an older one (a hidden tab group's, the previous page's) is not shown now. Least recently
+/// used first; a picture used at or after that tick is never evicted, and neither is an unused
+/// preload (`preloaded`: the caller evicts those and refuses them so they are not asked for again).
+/// Evicts nothing and returns false when every candidate together would still not make room (the
+/// preload is dropped and the budget holds); returns true when it fits, evicting only as many as
+/// needed. Evicted keys are removed from `used`, `preloaded` and `cache`, `held` shrinks by their
+/// bytes and they are appended to `evicted`. A drawn picture is not refused afterwards: its page
+/// asks for it again when it is shown.
 inline bool MakeRoomForPreload(
     std::unordered_map<std::string, u64>& used, std::unordered_set<std::string>& preloaded,
     std::unordered_map<std::string, std::shared_ptr<const Image>>& cache, size_t& held,
-    size_t budget, size_t incoming, u64 page_shown_tick, std::vector<StaleEviction>& evicted) {
+    size_t budget, size_t incoming, u64 last_full_draw_tick, std::vector<StaleEviction>& evicted) {
     if (held + incoming <= budget) {
         return true;
     }
@@ -48,8 +52,8 @@ inline bool MakeRoomForPreload(
     std::vector<Candidate> stale;
     size_t reclaimable = 0;
     for (const auto& [key, used_at] : used) {
-        if (used_at >= page_shown_tick) {
-            continue; // drawn since the page was shown
+        if (used_at >= last_full_draw_tick || preloaded.contains(key)) {
+            continue; // drawn in or since the last full draw, or an unused preload
         }
         const auto cached = cache.find(key);
         const size_t bytes =

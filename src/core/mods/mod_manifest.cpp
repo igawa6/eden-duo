@@ -2947,7 +2947,6 @@ void ModRuntime::ReloadManifest() {
         // SelectCanvas re-derives and re-applies it from scratch (mod_redraw.cpp).
         canvas_alt_active = false;
         canvas_alt_pending = false;
-        NotePageShown(); // runtime 27: a reloaded manifest shows its page anew
         derived_order_list = nullptr;
         shared_page.reset();
         if (!mj->contains("nav")) {

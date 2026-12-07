@@ -742,7 +742,6 @@ CanvasChoice ModRuntime::SelectCanvas(u32 panel_w, u32 panel_h) {
     if (canvas_alt_pending != canvas_alt_active &&
         (first || now - canvas_alt_pending_since >= CanvasAltDebounce)) {
         canvas_alt_active = canvas_alt_pending;
-        NotePageShown(); // runtime 27: a canvas change shows the page anew
         ApplyCanvasVariant(canvas_alt_active);
     }
     return canvas_alt_active
@@ -1369,7 +1368,11 @@ bool ModRuntime::RenderPageTo(const Page& page, const StateSnapshot& snapshot, A
         RenderDebugPage(canvas, manifest, snapshot);
         return true;
     }
-    return RenderPage(
+    // Runtime 27: a draw of the whole canvas (no dirty clip) shows every visible picture; note when
+    // it started so a preload may evict what it did not draw (module_full_draw_tick).
+    const u64 draw_started = tick_count;
+    const bool whole = extras == nullptr || extras->clip[2] <= 0 || extras->clip[3] <= 0;
+    const bool drawn = RenderPage(
         canvas, manifest, page, snapshot, [this](const std::string& src) { return GetImage(src); },
         GetViewState(), &map_follow_state,
         [this](const std::string& area, float wx, float wy) { MarkVisitedAt(area, wx, wy); },
@@ -1384,6 +1387,10 @@ bool ModRuntime::RenderPageTo(const Page& page, const StateSnapshot& snapshot, A
         // synchronous carve-out (page transitions, GPU_COMPOSITE), which can run concurrently with
         // the redraw worker's own RenderPage call, so this needs to be real, not a formality.
         &map_state_mutex, &image_fallback_state);
+    if (drawn && whole) {
+        NoteFullDraw(draw_started);
+    }
+    return drawn;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -1670,6 +1677,7 @@ void ModRuntime::RunRedrawJob(RedrawJob& job) {
         memo.maps.clear();
     }
     const u64 serial_start = CurrentRenderSerial();
+    const u64 draw_started = tick_count; // runtime 27: see module_full_draw_tick
     const auto refreshed = [&](const MapDrawRecord* r) {
         return r != nullptr && r->render_serial > serial_start;
     };
@@ -1890,6 +1898,9 @@ void ModRuntime::RunRedrawJob(RedrawJob& job) {
         job.extras.clip = RectsBox(job.extras.clips);
     }
     render_snapshot = nullptr;
+    if (ok && !job.partial) {
+        NoteFullDraw(draw_started); // a complete draw: every visible picture was used since
+    }
     // What worker_canvas now holds of each candidate map.
     for (const auto& cand : job.extras.maps) {
         const MapDrawRecord* const r = FindRecord(worker_map_draw_records, cand.index);
