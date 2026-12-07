@@ -488,6 +488,10 @@ void DrawLabel(const WidgetDrawContext& ctx) {
                           : scale * 5 + (static_cast<s32>(lines.size()) - 1) * (scale * 5 + gap);
         ty += (widget.text_center_h - height) / 2;
     }
+    // Runtime 26: tint / tint_bind replace `color` as the text colour (no tint keys: `color`
+    // as before). Colour markup spans inside the text still override it; an outline_copy widget
+    // that declares a tint is drawn in the tint, like any other widget.
+    const u32 text_color = WidgetTint(widget, snapshot, widget.color);
     if (widget.wrap_width > 0 || shown->find('\n') != std::string::npos) {
         if (!widget.scale_bind.empty()) {
             // Runtime 27: the block's box (its widest line, all lines) for the default pivot.
@@ -502,7 +506,7 @@ void DrawLabel(const WidgetDrawContext& ctx) {
                 scale * 5 + std::max<s32>(0, static_cast<s32>(lines.size()) - 1) * pitch;
             BeginTextZoom(ctx, AlignedLeft(tx, widest, widget.align), ty, widest, height);
         }
-        canvas.DrawTextBlock(tx, ty, *shown, scale, widget.color, widget.align, widget.wrap_width,
+        canvas.DrawTextBlock(tx, ty, *shown, scale, text_color, widget.align, widget.wrap_width,
                              widget.max_lines, widget.line_gap);
     } else {
         if (!widget.scale_bind.empty()) {
@@ -510,7 +514,7 @@ void DrawLabel(const WidgetDrawContext& ctx) {
             const s32 w = canvas.MeasureText(*shown, scale);
             BeginTextZoom(ctx, AlignedLeft(tx, w, widget.align), ty, w, scale * 5);
         }
-        canvas.DrawTextAligned(tx, ty, *shown, scale, widget.color, widget.align);
+        canvas.DrawTextAligned(tx, ty, *shown, scale, text_color, widget.align);
     }
     canvas.SetOutlineCopy(false);
     canvas.SetColorMarkup(false);
@@ -581,20 +585,22 @@ void DrawValue(const WidgetDrawContext& ctx) {
     if (widget.text_center_h > 0) {
         ty += (widget.text_center_h - widget.text_scale * 5) / 2;
     }
+    // Runtime 26: tint / tint_bind replace `color` as the text colour (as on a label).
+    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     if (widget.suffix.empty()) {
         if (!widget.scale_bind.empty()) {
             // Runtime 27: the measured line's box.
             const s32 w = canvas.MeasureText(buf, widget.text_scale);
             BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, widget.color, widget.align);
+        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, text_color, widget.align);
     } else {
         const std::string line = std::string{buf} + widget.suffix;
         if (!widget.scale_bind.empty()) {
             const s32 w = canvas.MeasureText(line, widget.text_scale);
             BeginTextZoom(ctx, AlignedLeft(x, w, widget.align), ty, w, widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x, ty, line, widget.text_scale, widget.color, widget.align);
+        canvas.DrawTextAligned(x, ty, line, widget.text_scale, text_color, widget.align);
     }
     canvas.SetIconSilhouette(false);
     canvas.SetOutlineCopy(false);
@@ -843,6 +849,9 @@ void DrawButton(const WidgetDrawContext& ctx) {
         canvas.FillRect(x, y, rw, rh, widget.bg);
         canvas.FrameRect(x, y, rw, rh, border, widget.color);
     }
+    // Runtime 27: tint / tint_bind replace `color` as the caption's colour; the frame / pill
+    // border above keeps `color`.
+    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     // Runtime 27: the caption zooms about its own middle (or `pivot`); the box and border stay.
     const s32 caption_w =
         widget.scale_bind.empty() ? 0 : canvas.MeasureText(widget.text, widget.text_scale);
@@ -852,14 +861,14 @@ void DrawButton(const WidgetDrawContext& ctx) {
             BeginTextZoom(ctx, AlignedLeft(x + rw / 2, caption_w, 1), cy, caption_w,
                           widget.text_scale * 5);
         }
-        canvas.DrawTextAligned(x + rw / 2, cy, widget.text, widget.text_scale, widget.color, 1);
+        canvas.DrawTextAligned(x + rw / 2, cy, widget.text, widget.text_scale, text_color, 1);
     } else {
         if (!widget.scale_bind.empty()) {
             BeginTextZoom(ctx, x + widget.text_inset, y + widget.text_inset, caption_w,
                           widget.text_scale * 5);
         }
         canvas.DrawText(x + widget.text_inset, y + widget.text_inset, widget.text,
-                        widget.text_scale, widget.color);
+                        widget.text_scale, text_color);
     }
 }
 
