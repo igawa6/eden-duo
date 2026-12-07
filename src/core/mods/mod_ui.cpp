@@ -463,11 +463,15 @@ void DrawLabel(const WidgetDrawContext& ctx) {
                           : scale * 5 + (static_cast<s32>(lines.size()) - 1) * (scale * 5 + gap);
         ty += (widget.text_center_h - height) / 2;
     }
+    // Runtime 27: tint / tint_bind replace `color` as the text colour (no tint keys: `color`
+    // as before). Colour markup spans inside the text still override it; an outline_copy widget
+    // that declares a tint is drawn in the tint, like any other widget.
+    const u32 text_color = WidgetTint(widget, snapshot, widget.color);
     if (widget.wrap_width > 0 || shown->find('\n') != std::string::npos) {
-        canvas.DrawTextBlock(tx, ty, *shown, scale, widget.color, widget.align, widget.wrap_width,
+        canvas.DrawTextBlock(tx, ty, *shown, scale, text_color, widget.align, widget.wrap_width,
                              widget.max_lines, widget.line_gap);
     } else {
-        canvas.DrawTextAligned(tx, ty, *shown, scale, widget.color, widget.align);
+        canvas.DrawTextAligned(tx, ty, *shown, scale, text_color, widget.align);
     }
     canvas.SetOutlineCopy(false);
     canvas.SetColorMarkup(false);
@@ -538,11 +542,13 @@ void DrawValue(const WidgetDrawContext& ctx) {
     if (widget.text_center_h > 0) {
         ty += (widget.text_center_h - widget.text_scale * 5) / 2;
     }
+    // Runtime 27: tint / tint_bind replace `color` as the text colour (as on a label).
+    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     if (widget.suffix.empty()) {
-        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, widget.color, widget.align);
+        canvas.DrawTextAligned(x, ty, buf, widget.text_scale, text_color, widget.align);
     } else {
         canvas.DrawTextAligned(x, ty, std::string{buf} + widget.suffix, widget.text_scale,
-                               widget.color, widget.align);
+                               text_color, widget.align);
     }
     canvas.SetIconSilhouette(false);
     canvas.SetOutlineCopy(false);
@@ -782,12 +788,15 @@ void DrawButton(const WidgetDrawContext& ctx) {
         canvas.FillRect(x, y, rw, rh, widget.bg);
         canvas.FrameRect(x, y, rw, rh, border, widget.color);
     }
+    // Runtime 27: tint / tint_bind replace `color` as the caption's colour; the frame / pill
+    // border above keeps `color`.
+    const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     if (widget.align == 1) {
         canvas.DrawTextAligned(x + rw / 2, y + (rh - widget.text_scale * 5) / 2, widget.text,
-                               widget.text_scale, widget.color, 1);
+                               widget.text_scale, text_color, 1);
     } else {
         canvas.DrawText(x + widget.text_inset, y + widget.text_inset, widget.text,
-                        widget.text_scale, widget.color);
+                        widget.text_scale, text_color);
     }
 }
 

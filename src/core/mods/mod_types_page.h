@@ -557,11 +557,15 @@ struct Widget {
     std::array<float, 2> pivot{0.0f, 0.0f};
     bool has_pivot{false};
     /// Image / Pips / Bar image: multiplies the texels (Pips: the lit pips' colour), replacing
-    /// `color` in that role. `tint_bind` picks tint_colors[value]; out of range = `tint` / `color`.
+    /// `color` in that role. Runtime 27: Label / Value / Button text: replaces `color` as the
+    /// text colour; Map: multiplies the base picture (markers, labels, pins, overlays untouched). `tint_bind` picks tint_colors[value]; out of range = `tint` / `color`.
     u32 tint{0xFFFFFFFFu};
     bool has_tint{false};
     std::string tint_bind;
     std::vector<u32> tint_colors;
+    /// Runtime 27: any widget with tint_colors: a fractional bound value blends the two
+    /// neighbouring colours per channel (alpha too) instead of truncating to an index.
+    bool tint_blend{false};
     /// Image / Bar image: how the picture fills the rect, and the 9-slice insets {l, t, r, b} in
     /// source px.
     ImageFill fill{ImageFill::Stretch};

@@ -62,6 +62,10 @@ constexpr u64 MixHash(u64 x) {
     return x;
 }
 
+/// Runtime 27: a tint_blend widget's bound float is hashed in steps of 1/64 (a colour step is
+/// 1.0), finer than the generic quarter-unit quantisation, so eased colour changes repaint.
+constexpr double kTintBlendSteps = 64.0;
+
 /// The snapshot RenderPage is drawing on this thread (the redraw worker's job), for LookupBoundInt.
 /// Set and cleared by RunRedrawJob. Both stay in this file: the variable has internal linkage, so a
 /// copy in another translation unit would never be set.
@@ -187,6 +191,15 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
             }
             visible_map = visible_map || widget.type == WidgetType::Map;
             animating = animating || WidgetSelfAnimates(widget, IsPictureMapWidget(widget, s));
+            // Runtime 27: the floats above are quantised to 4 units, a blended tint index moves
+            // in fractions, so a visible tint_blend widget's bound float goes in finer.
+            if (widget.tint_blend && !widget.tint_bind.empty()) {
+                if (const auto it = s.floats.find(widget.tint_bind); it != s.floats.end()) {
+                    sig ^= mix(hs(widget.tint_bind) ^
+                               mix(static_cast<u64>(std::llround(it->second * kTintBlendSteps))) ^
+                               0x71B1);
+                }
+            }
         }
     }
     if (animating) {
@@ -383,6 +396,13 @@ u64 ModRuntime::WidgetDependencyHash(const Widget& w, const StateSnapshot& s,
     add(w.rotate_bind);
     add(w.scale_bind);
     add(w.tint_bind);
+    // Runtime 27: tint_blend reads the bound float itself, so a fraction of the index (1/64 of a
+    // colour step, kTintBlendSteps) is a different colour; `add` above only sees quarter steps.
+    if (w.tint_blend && !w.tint_bind.empty()) {
+        if (const auto it = s.floats.find(w.tint_bind); it != s.floats.end()) {
+            fold(MixHash(static_cast<u64>(std::llround(it->second * kTintBlendSteps))) ^ 5);
+        }
+    }
     // Runtime 17: a chart redraws when its ring buffer takes a sample (ChartSampler publishes the
     // sample count as "@chart:<key>").
     if (w.chart) {
