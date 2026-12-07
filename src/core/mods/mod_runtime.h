@@ -227,6 +227,12 @@ namespace Core::Mods {
 ///          inline icon and built-in font cell is scaled about the pivot, the atlas sampled at
 ///          the zoomed size; default pivot = the middle of the drawn text). Older runtimes draw
 ///          the text at its normal size.
+///          Text colour bind and map tint: "tint" / "tint_bind" / "tint_colors" also colour a
+///          label / value / button caption (replacing "color"; colour markup spans still win) and
+///          tint a map's base picture (markers, labels, pins and overlays are not tinted);
+///          "tint_blend": true on any widget with "tint_colors" blends a fractional bound value
+///          between the two neighbouring colours per channel (alpha too). Older runtimes ignore
+///          the keys on text and maps and truncate the index.
 inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
