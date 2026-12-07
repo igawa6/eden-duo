@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden DSMod fork
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runtime 26: text colour bind and map tint. Label / Value / Button "tint", "tint_bind" and
+// Runtime 27: text colour bind and map tint. Label / Value / Button "tint", "tint_bind" and
 // "tint_colors" replace `color` as the text colour (colour markup spans still win), "tint_blend"
 // blends a fractional bound value between neighbouring tint_colors per channel (alpha included),
 // and a Map's tint multiplies only its base picture (markers, labels, pins, overlays stay as
@@ -119,12 +119,12 @@ struct TintMap {
 };
 } // namespace
 
-TEST_CASE("DSMod runtime 26: version", "[dsmod][runtime26][text-tint]") {
-    REQUIRE(DualScreenRuntimeVersion >= 26);
+TEST_CASE("DSMod runtime 27: version", "[dsmod][runtime27][text-tint]") {
+    REQUIRE(DualScreenRuntimeVersion >= 27);
 }
 
-TEST_CASE("DSMod runtime 26: tint keys parse on Label, Value, Button and Map",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: tint keys parse on Label, Value, Button and Map",
+          "[dsmod][runtime27][text-tint]") {
     const auto json = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[
         {"type":"label","text":"a","rect":[0,0,10,10],"tint":"#FFFF0000","tint_bind":"t",
          "tint_colors":["#FF00FF00","#FF0000FF"],"tint_blend":true},
@@ -152,8 +152,8 @@ TEST_CASE("DSMod runtime 26: tint keys parse on Label, Value, Button and Map",
     REQUIRE_FALSE(w[4].tint_blend);
 }
 
-TEST_CASE("DSMod runtime 26: no tint keys draws the widget's own colour, as before",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: no tint keys draws the widget's own colour, as before",
+          "[dsmod][runtime27][text-tint]") {
     // A label with no tint keys is the plain DrawTextAligned in `color` (runtime 25).
     Widget label = TextWidget(WidgetType::Label);
     label.color = Red;
@@ -176,8 +176,8 @@ TEST_CASE("DSMod runtime 26: no tint keys draws the widget's own colour, as befo
     REQUIRE(Render(only_bind, s).Pixels() == expected.Pixels());
 }
 
-TEST_CASE("DSMod runtime 26: tint_bind selects the text colour on Label, Value and Button",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: tint_bind selects the text colour on Label, Value and Button",
+          "[dsmod][runtime27][text-tint]") {
     for (const WidgetType type : {WidgetType::Label, WidgetType::Value, WidgetType::Button}) {
         Widget w = TextWidget(type);
         w.tint_bind = "t";
@@ -204,8 +204,8 @@ TEST_CASE("DSMod runtime 26: tint_bind selects the text colour on Label, Value a
     }
 }
 
-TEST_CASE("DSMod runtime 26: a Button's border keeps `color`, only the caption is tinted",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: a Button's border keeps `color`, only the caption is tinted",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Button);
     w.color = White;
     w.tint = Red;
@@ -215,8 +215,8 @@ TEST_CASE("DSMod runtime 26: a Button's border keeps `color`, only the caption i
     REQUIRE(Colours(c).count(Red) == 1);
 }
 
-TEST_CASE("DSMod runtime 26: an unresolved or out-of-range tint_bind falls back to tint, then color",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: an unresolved or out-of-range tint_bind falls back to tint, then color",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Label);
     w.color = White;
     w.tint_bind = "t";
@@ -240,8 +240,8 @@ TEST_CASE("DSMod runtime 26: an unresolved or out-of-range tint_bind falls back 
     REQUIRE(WidgetTint(w, s, w.color) == Green);
 }
 
-TEST_CASE("DSMod runtime 26: tint_blend mixes neighbouring colours per channel, alpha too",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: tint_blend mixes neighbouring colours per channel, alpha too",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Label);
     w.tint_bind = "t";
     w.tint_colors = {0x00102030u, 0xFE305070u, 0xFF000000u};
@@ -287,8 +287,8 @@ TEST_CASE("DSMod runtime 26: tint_blend mixes neighbouring colours per channel, 
     REQUIRE(colours.count(White) == 0);
 }
 
-TEST_CASE("DSMod runtime 26: without tint_blend a fractional value picks the truncated index",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: without tint_blend a fractional value picks the truncated index",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Label);
     w.tint_bind = "t";
     w.tint_colors = {Red, Green, Blue};
@@ -304,8 +304,8 @@ TEST_CASE("DSMod runtime 26: without tint_blend a fractional value picks the tru
     REQUIRE(WidgetTint(w, s, White) != Green);
 }
 
-TEST_CASE("DSMod runtime 26: colour markup spans override the tint",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: colour markup spans override the tint",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Label);
     w.text = "8{c:#FF0000FF}8{/c}";
     w.color_markup = true;
@@ -320,8 +320,8 @@ TEST_CASE("DSMod runtime 26: colour markup spans override the tint",
     REQUIRE(Colours(tinted) == std::set<u32>{Black, Green, Blue});
 }
 
-TEST_CASE("DSMod runtime 26: an outline_copy widget that declares a tint draws in the tint",
-          "[dsmod][runtime26][text-tint]") {
+TEST_CASE("DSMod runtime 27: an outline_copy widget that declares a tint draws in the tint",
+          "[dsmod][runtime27][text-tint]") {
     Widget w = TextWidget(WidgetType::Label);
     w.outline_copy = true;
     w.color = Blue;
@@ -335,8 +335,8 @@ TEST_CASE("DSMod runtime 26: an outline_copy widget that declares a tint draws i
     REQUIRE(Colours(Render(w)).count(Blue) == 1);
 }
 
-TEST_CASE("DSMod runtime 26: a Map's tint multiplies the base picture, not the markers",
-          "[dsmod][runtime26][text-tint][map]") {
+TEST_CASE("DSMod runtime 27: a Map's tint multiplies the base picture, not the markers",
+          "[dsmod][runtime27][text-tint][map]") {
     TintMap map;
     // No tint: the white picture, the white pin on it.
     {

@@ -829,7 +829,7 @@ void ParseImageStyleKeys(const nlohmann::json& w, Widget& widget) {
         widget.has_tint = true;
     }
     widget.tint_bind = StringOr(w, "tint_bind");
-    // Runtime 26: "tint_blend": true blends fractional tint_bind values between tint_colors.
+    // Runtime 27: "tint_blend": true blends fractional tint_bind values between tint_colors.
     widget.tint_blend = w.contains("tint_blend") && w.at("tint_blend").is_boolean() &&
                         w.at("tint_blend").get<bool>();
     if (w.contains("tint_colors") && w.at("tint_colors").is_array()) {

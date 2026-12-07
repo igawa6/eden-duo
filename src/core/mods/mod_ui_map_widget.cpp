@@ -312,7 +312,7 @@ private:
     s32 iw{}, ih{};
     float img_l{}, img_t{};
     float dest_w{}, dest_h{};
-    /// Runtime 26: the widget's tint / tint_bind colour multiplying the base picture only
+    /// Runtime 27: the widget's tint / tint_bind colour multiplying the base picture only
     /// (opaque white: untinted). Overlays, markers, labels and pins never read it.
     u32 base_tint{0xFFFFFFFFu};
     /// The base picture's tint with the cross-fade's alpha (0..255) folded in.
@@ -1003,7 +1003,7 @@ u32 GeometryMapDraw::fade_tint(u32 a) const {
 }
 
 bool GeometryMapDraw::DrawBaseLayer() {
-    // Runtime 26: tint / tint_bind / tint_colors multiply the base picture (CPU and GPU paths,
+    // Runtime 27: tint / tint_bind / tint_colors multiply the base picture (CPU and GPU paths,
     // turned or not, a cross-fade's previous picture too); no tint keys = opaque white.
     base_tint = WidgetTint(widget, snapshot, 0xFFFFFFFFu);
     if (base_tint != 0xFFFFFFFFu) {

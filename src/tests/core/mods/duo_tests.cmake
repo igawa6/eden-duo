@@ -31,7 +31,7 @@ target_sources(tests PRIVATE
     core/mods/runtime25.cpp
     core/mods/runtime27_ease.cpp
     core/mods/runtime27_text_scale.cpp
-    core/mods/runtime26_text_tint.cpp
+    core/mods/runtime27_text_tint.cpp
     core/mods/runtime16_image.cpp
     core/mods/text_markup.cpp
     core/mods/text_slant.cpp
