@@ -64,7 +64,7 @@ ImageTransform WidgetImageTransform(const Widget& widget, s32 rw, s32 rh,
 }
 
 float WidgetTextZoom(const Widget& widget, const StateSnapshot* snapshot) {
-    // Runtime 26: scale_bind (x1000, clamped 0..16x) on a text widget's caption.
+    // Runtime 27: scale_bind (x1000, clamped 0..16x) on a text widget's caption.
     if ((widget.type != WidgetType::Label && widget.type != WidgetType::Value &&
          widget.type != WidgetType::Button) ||
         widget.scale_bind.empty() || snapshot == nullptr) {
@@ -375,7 +375,7 @@ std::array<s32, 4> WidgetTextBounds(const Widget& widget, s32 x, s32 y, s32 rw, 
                        static_cast<s64>(std::ceil(below));
     const s32 bottom_c = static_cast<s32>(std::min<s64>(bottom, static_cast<s64>(canvas_h) + 1));
     std::array<s32, 4> bound{x0 - pad, top, width + 2 * pad + 2, std::max(1, bottom_c - top)};
-    // Runtime 26: text scaled up (scale_bind) paints the bound scaled about the pivot, so the
+    // Runtime 27: text scaled up (scale_bind) paints the bound scaled about the pivot, so the
     // dirty box grows with it; a zoom of 1 or less leaves the box as it was.
     if (const float zoom = WidgetTextZoom(widget, &snapshot); zoom > 1.0f) {
         // The outline ring and the rising digits sit outside the text bound and scale with it.
