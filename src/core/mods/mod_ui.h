@@ -182,7 +182,7 @@ public:
     void SetTextSlant(float degrees) {
         text_slant_tan = degrees != 0.0f ? std::tan(degrees * 0.017453292f) : 0.0f;
     }
-    /// Runtime 26: zoom for the next DrawText / DrawIcon calls (Widget::scale_bind on a label,
+    /// Runtime 27: zoom for the next DrawText / DrawIcon calls (Widget::scale_bind on a label,
     /// value or button caption). Every glyph rect (and built-in font cell, inline icon) is
     /// scaled about the canvas point (px, py) -- the layout, pen advance and atlas source rects
     /// are the 1x ones -- and the outline offset is scaled with it. A zoom of exactly 1 (the
@@ -735,7 +735,7 @@ u32 WidgetTint(const Widget& widget, const StateSnapshot& snapshot, u32 fallback
 /// formula). Stretch scales the region over the whole picture.
 void ComposeImageFill(Image& out, s32 w, s32 h, const Image& src, s32 sx, s32 sy, s32 sw, s32 sh,
                       ImageFill fill, const std::array<s32, 4>& slice);
-/// Runtime 26: the zoom of a Label / Value / Button caption: Widget::scale_bind's value / 1000
+/// Runtime 27: the zoom of a Label / Value / Button caption: Widget::scale_bind's value / 1000
 /// clamped to 0..16; exactly 1 when the widget has no scale_bind, is another type, `snapshot` is
 /// null or the point has no value (a missing value draws at 1x, as an image does).
 float WidgetTextZoom(const Widget& widget, const StateSnapshot* snapshot);

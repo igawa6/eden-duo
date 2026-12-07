@@ -349,7 +349,7 @@ f32 Canvas::IconAdvance(char32_t glyph, f32 cap, s32 scale) const {
 }
 
 namespace {
-/// Runtime 26: one edge of a zoomed glyph rect, round(p + (e - p) * z): the same edge maps to the
+/// Runtime 27: one edge of a zoomed glyph rect, round(p + (e - p) * z): the same edge maps to the
 /// same pixel whichever rect it bounds, so neighbouring cells and glyphs keep touching.
 s32 ZoomEdge(s32 e, f32 p, f32 z) {
     return static_cast<s32>(std::lround(p + (static_cast<f32>(e) - p) * z));
@@ -368,7 +368,7 @@ f32 Canvas::DrawIcon(f32 pen, f32 baseline, char32_t glyph, f32 cap, s32 scale, 
             s32 gw = std::max(1, static_cast<s32>(static_cast<f32>(g->w) * ratio));
             s32 gh = std::max(1, static_cast<s32>(static_cast<f32>(g->h) * ratio));
             if (text_zoom != 1.0f) {
-                // Runtime 26: the icon's rect scaled about the text pivot; same atlas region.
+                // Runtime 27: the icon's rect scaled about the text pivot; same atlas region.
                 const s32 x1 = ZoomEdge(gx + gw, text_zoom_px, text_zoom);
                 const s32 y1 = ZoomEdge(gy + gh, text_zoom_py, text_zoom);
                 gx = ZoomEdge(gx, text_zoom_px, text_zoom);
@@ -668,7 +668,7 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
     if (scale <= 0) {
         scale = 1;
     }
-    // Runtime 26: a zoom of 0 draws nothing; exactly 1 is the unchanged path below.
+    // Runtime 27: a zoom of 0 draws nothing; exactly 1 is the unchanged path below.
     const bool zoomed = text_zoom != 1.0f;
     if (zoomed && !(text_zoom > 0.0f)) {
         return;
@@ -764,7 +764,7 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
                     f32 glyph_base = baseline - lift; // the slant's baseline
                     f32 ring_scale = 1.0f;
                     if (zoomed) {
-                        // Runtime 26: the glyph rect (rise included) scaled about the pivot, the
+                        // Runtime 27: the glyph rect (rise included) scaled about the pivot, the
                         // same atlas region sampled into it; the outline ring grows with it, and
                         // the slant's baseline moves with the glyph.
                         const s32 x1 = ZoomEdge(gx + gw, text_zoom_px, text_zoom);
@@ -828,7 +828,7 @@ void Canvas::DrawText(s32 x, s32 y, std::string_view text, s32 scale, u32 argb) 
             for (s32 bit = 0; bit < 3; ++bit) {
                 if ((g[static_cast<size_t>(row)] & (4 >> bit)) != 0) {
                     if (zoomed) {
-                        // Runtime 26: the cell's edges mapped about the pivot (touching cells
+                        // Runtime 27: the cell's edges mapped about the pivot (touching cells
                         // keep touching); a cell squeezed to nothing is skipped.
                         const s32 x0 = ZoomEdge(cx + lean + bit * scale, text_zoom_px, text_zoom);
                         const s32 x1 =

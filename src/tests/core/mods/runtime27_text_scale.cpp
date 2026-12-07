@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden DSMod fork
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runtime 26 text scale: a Label, Value or Button caption takes "scale_bind" (x1000, clamped
+// Runtime 27 text scale: a Label, Value or Button caption takes "scale_bind" (x1000, clamped
 // 0..16x) and "pivot" (px from the rect's top-left). Zoom 1 is today's draw; any other zoom scales
 // the glyph rects about the pivot (default: the middle of the drawn text) and the dirty box with it.
 #include <algorithm>
@@ -108,8 +108,8 @@ float Zoom(const Widget& w, s64 milli) {
 }
 } // namespace
 
-TEST_CASE("DSMod runtime 26: text scale keys parse on label, value and button",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: text scale keys parse on label, value and button",
+          "[dsmod][runtime27][textscale]") {
     const auto json = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[
         {"type":"label","text":"A","rect":[0,0,40,10],"scale_bind":"z","pivot":[4,5]},
         {"type":"value","bind":"v","rect":[0,0,40,10],"scale_bind":"z"},
@@ -128,11 +128,11 @@ TEST_CASE("DSMod runtime 26: text scale keys parse on label, value and button",
     REQUIRE(ws[2].scale_bind == "z_{i}");
     REQUIRE(ws[2].has_pivot);
     REQUIRE(ws[3].scale_bind.empty());
-    REQUIRE(DualScreenRuntimeVersion >= 26);
+    REQUIRE(DualScreenRuntimeVersion >= 27);
 }
 
-TEST_CASE("DSMod runtime 26: the zoom is x1000, clamped 0..16, 1 when absent",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: the zoom is x1000, clamped 0..16, 1 when absent",
+          "[dsmod][runtime27][textscale]") {
     const Widget w = LabelWidget();
     REQUIRE(Zoom(w, 1500) == 1.5f);
     REQUIRE(Zoom(w, 1000) == 1.0f);
@@ -152,8 +152,8 @@ TEST_CASE("DSMod runtime 26: the zoom is x1000, clamped 0..16, 1 when absent",
     REQUIRE(Zoom(image, 1500) == 1.0f);
 }
 
-TEST_CASE("DSMod runtime 26: zoom 1 renders exactly like no scale_bind",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: zoom 1 renders exactly like no scale_bind",
+          "[dsmod][runtime27][textscale]") {
     for (const Widget& base : {LabelWidget(), ValueWidget(), ButtonWidget()}) {
         Widget plain = base;
         plain.scale_bind.clear();
@@ -171,7 +171,7 @@ TEST_CASE("DSMod runtime 26: zoom 1 renders exactly like no scale_bind",
     REQUIRE(Draw(outlined, Snap(1000)).Pixels() == Draw(outlined_plain, Snap(1000)).Pixels());
 }
 
-TEST_CASE("DSMod runtime 26: zoom 0 draws no text", "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: zoom 0 draws no text", "[dsmod][runtime27][textscale]") {
     for (const Widget& w : {LabelWidget(), ValueWidget()}) {
         const Canvas c = Draw(w, Snap(0));
         REQUIRE(Ink(c)[2] == 0);
@@ -182,8 +182,8 @@ TEST_CASE("DSMod runtime 26: zoom 0 draws no text", "[dsmod][runtime26][textscal
     REQUIRE(Draw(ButtonWidget(), Snap(0)).Pixels() == Draw(frame_only, Snap(1000)).Pixels());
 }
 
-TEST_CASE("DSMod runtime 26: 1500 grows the ink 1.5x about the default pivot",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: 1500 grows the ink 1.5x about the default pivot",
+          "[dsmod][runtime27][textscale]") {
     for (const Widget& w : {LabelWidget(), ValueWidget()}) {
         const auto one = Ink(Draw(w, Snap(1000)));
         const auto big = Ink(Draw(w, Snap(1500)));
@@ -199,8 +199,8 @@ TEST_CASE("DSMod runtime 26: 1500 grows the ink 1.5x about the default pivot",
     }
 }
 
-TEST_CASE("DSMod runtime 26: 1500 grows the ink 1.5x about an explicit pivot",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: 1500 grows the ink 1.5x about an explicit pivot",
+          "[dsmod][runtime27][textscale]") {
     for (Widget w : {LabelWidget(), ValueWidget()}) {
         w.has_pivot = true;
         w.pivot = {0.0f, 0.0f}; // the rect's top-left corner: (90, 50)
@@ -220,8 +220,8 @@ TEST_CASE("DSMod runtime 26: 1500 grows the ink 1.5x about an explicit pivot",
     }
 }
 
-TEST_CASE("DSMod runtime 26: the dirty bound at 1500 holds every changed pixel",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: the dirty bound at 1500 holds every changed pixel",
+          "[dsmod][runtime27][textscale]") {
     Widget pivoted = LabelWidget();
     pivoted.has_pivot = true;
     pivoted.pivot = {-12.0f, 7.0f};
@@ -268,8 +268,8 @@ TEST_CASE("DSMod runtime 26: the dirty bound at 1500 holds every changed pixel",
     REQUIRE(WidgetPaintBounds(w, 90, 50, 0, 0, half, manifest, nullptr, CanvasW, CanvasH) == base);
 }
 
-TEST_CASE("DSMod runtime 26: zoom never rewrites the widget rect (taps keep it)",
-          "[dsmod][runtime26][textscale]") {
+TEST_CASE("DSMod runtime 27: zoom never rewrites the widget rect (taps keep it)",
+          "[dsmod][runtime27][textscale]") {
     const Widget w = ButtonWidget();
     Page page;
     page.widgets.push_back(w);
