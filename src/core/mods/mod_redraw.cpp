@@ -9,6 +9,9 @@
 //   - PublishUi, the publish stage: PumpNxAssets, the ~30 Hz throttle, the signature gate, page
 //     transitions (DrivePageTransition, mod_pages.cpp), then DispatchRedraw -- or a synchronous
 //     render into `canvas` for the debug page and EDEN_DSMOD_SYNC_REDRAW.
+//     EDEN_DSMOD_REDRAW_LOG=1|2 (dev-tools builds only): one log line per published frame, with
+//     the reason and the repainted rects, plus a 5 s summary (2: also one per dirty widget); the
+//     formatting is in mod_redraw_log.h, EmitRedrawLog is here.
 //   - The worker: DispatchRedraw (single coalescing mailbox), EnsureRedrawWorker /
 //     StopRedrawWorker, RedrawWorkerMain ("DSModRedraw"), RunRedrawJob (renders into
 //     worker_canvas, drops stale generations, publishes).
@@ -976,6 +979,11 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
     const bool rebaselined =
         widget_sig_page != current_page || current_page >= manifest.pages.size() ||
         widget_sig.size() != manifest.pages[current_page].widgets.size();
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+    // BuildRenderExtras moves widget_sig_page; the redraw log wants to know afterwards whether this
+    // frame is a page change.
+    const bool log_new_page = widget_sig_page != current_page;
+#endif
     const std::array<s32, 4> anim_dirty =
         BuildRenderExtras(snapshot, sig_changed, target_w, target_h);
     map_lock.unlock();
@@ -1184,6 +1192,52 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
     const RuntimeStageTimer draw_timer{partial ? anim_stats : draw_stats,
                                        partial ? "anim-frame (partial)" : "page-draw"};
     const auto frame_start = std::chrono::steady_clock::now();
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+    // EDEN_DSMOD_REDRAW_LOG: the decision of this frame, built only when a log level is on. The draw
+    // time is filled where the draw runs: by RedrawWorkerMain for a dispatched job, below for the
+    // synchronous path.
+    RedrawLogEntry log_entry;
+    if (RedrawLogLevel() != 0) {
+        log_entry.enabled = true;
+        log_entry.partial = partial;
+        if (partial) {
+            log_entry.reason = "partial";
+        } else if (log_new_page) {
+            log_entry.reason = "new-page";
+        } else if (rebaselined) {
+            log_entry.reason = "rebaseline";
+        } else if (full_owed || images_landed) {
+            log_entry.reason = "invalidated";
+        } else if (snapshot.drag.active) {
+            log_entry.reason = "drag";
+        } else if (hard_changed) {
+            log_entry.reason = "hard-change";
+        } else if (!continuity) {
+            log_entry.reason = "no-continuity";
+        } else if (area_cutover) {
+            log_entry.reason = "area-cutover";
+        } else {
+            log_entry.reason = "soft-change";
+        }
+        log_entry.canvas_px = canvas_area;
+        if (partial || area_cutover) {
+            if (render_extras.clips.empty()) {
+                log_entry.boxes.push_back(anim_dirty);
+            } else {
+                for (const auto& r : render_extras.clips) {
+                    log_entry.boxes.push_back(r);
+                }
+            }
+            log_entry.area_px = dirty_area;
+        } else {
+            log_entry.boxes.push_back({0, 0, static_cast<s32>(target_w), static_cast<s32>(target_h)});
+            log_entry.area_px = canvas_area;
+        }
+        log_entry.page = page.id;
+        log_entry.tick = snapshot.tick;
+        log_entry.worker = will_dispatch;
+    }
+#endif
     // The ordinary canvas-path redraw: handed to the worker (`DispatchRedraw`) when
     // `will_dispatch`, else the synchronous `RenderPageTo` call (the debug page, or the
     // EDEN_DSMOD_SYNC_REDRAW kill switch above).
@@ -1249,6 +1303,13 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
         job.target_w = target_w;
         job.target_h = target_h;
         job.page_index = current_page; // captured now -- see RedrawJob's own field comment
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        if (log_entry.enabled) {
+            // The worker times the draw and emits this (RedrawWorkerMain).
+            log_entry.generation = job.generation;
+            job.log = std::move(log_entry);
+        }
+#endif
         DispatchRedraw(std::move(job));
         // A group's one settle frame is now in a dispatched job (published even if superseded,
         // runtime 13): stop adding its box, or a settled group would redraw its box every tick.
@@ -1307,6 +1368,15 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
                 aux.PublishUi(canvas.Width(), canvas.Height(), canvas.Pixels());
             }
         }
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        if (log_entry.enabled) {
+            // The synchronous path draws on this thread, so the time is measured here.
+            log_entry.draw_ms = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - frame_start)
+                                    .count();
+            EmitRedrawLog(log_entry);
+        }
+#endif
     }
     // The group-animation settle-timing/log block below (and DumpAnimFrame) is scoped to
     // the synchronous carve-out only -- it measures `canvas`'s own pixels/wall-clock cost, neither
@@ -1437,6 +1507,27 @@ void ModRuntime::StopRedrawWorker() {
     }
 }
 
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+void ModRuntime::EmitRedrawLog(const RedrawLogEntry& entry) {
+    // EDEN_DSMOD_REDRAW_LOG: one line per published frame, plus the summary once the window is
+    // over. Called from the redraw worker (dispatched jobs), the tick thread (synchronous path,
+    // page transitions): the same style as "DSMod transition ... frame avg ... max".
+    LOG_INFO(Core, "{}", FormatRedrawLog(entry));
+    std::scoped_lock lock{redraw_log_mutex};
+    const auto now = std::chrono::steady_clock::now();
+    if (redraw_log_window == std::chrono::steady_clock::time_point{}) {
+        redraw_log_window = now;
+    }
+    redraw_log_summary.Add(entry);
+    const double seconds = std::chrono::duration<double>(now - redraw_log_window).count();
+    if (seconds >= 5.0) {
+        LOG_INFO(Core, "{}", FormatRedrawSummary(redraw_log_summary, seconds));
+        redraw_log_summary.Reset();
+        redraw_log_window = now;
+    }
+}
+#endif // EDEN_DSMOD_BUILD_DEV_TOOLS
+
 void ModRuntime::DispatchRedraw(RedrawJob&& job) {
     EnsureRedrawWorker();
     std::scoped_lock lock{redraw_job_mutex};
@@ -1512,6 +1603,31 @@ void ModRuntime::DispatchRedraw(RedrawJob&& job) {
             }
         }
     }
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+    if (redraw_pending_job && job.log.enabled) {
+        // The redraw log describes the merged job once, with the jobs it folded in.
+        const RedrawLogEntry& old_log = redraw_pending_job->log;
+        job.log.merged += old_log.merged + 1;
+        if (job.partial) {
+            // Both partial on the same page: the merged dirty rects (as handed to the worker).
+            job.log.boxes.clear();
+            if (job.extras.clips.empty()) {
+                job.log.boxes.push_back(job.extras.clip);
+            } else {
+                job.log.boxes = job.extras.clips;
+            }
+            job.log.area_px = RectsArea(job.log.boxes);
+        } else if (job.log.partial) {
+            // The newer job was partial but the merge repaints everything: say why, from the older
+            // full job when it carried a reason.
+            job.log.partial = false;
+            job.log.reason = old_log.enabled && !old_log.partial ? old_log.reason : "coalesced";
+            job.log.boxes.assign(
+                1, {0, 0, static_cast<s32>(job.target_w), static_cast<s32>(job.target_h)});
+            job.log.area_px = job.log.canvas_px;
+        }
+    }
+#endif
     if (redraw_pending_job && !spare_snapshot) {
         spare_snapshot = std::move(redraw_pending_job->snapshot); // superseded: recycle its nodes
     }
@@ -1552,7 +1668,22 @@ void ModRuntime::RedrawWorkerMain(std::stop_token stop) {
         redraw_pending_job.reset();
         redraw_job_running = true;
         lock.unlock();
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        if (job.log.enabled) {
+            // The real draw (+ publish) time of this job, logged as one line keyed by its
+            // generation (the tick thread only decided what to draw).
+            const auto draw_start = std::chrono::steady_clock::now();
+            RunRedrawJob(job);
+            job.log.draw_ms = std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() - draw_start)
+                                  .count();
+            EmitRedrawLog(job.log);
+        } else {
+            RunRedrawJob(job);
+        }
+#else
         RunRedrawJob(job);
+#endif
         lock.lock();
         redraw_job_running = false;
         spare_snapshot = std::move(job.snapshot); // the next job copies into its nodes
@@ -2001,6 +2132,9 @@ void ModRuntime::RunRedrawJob(RedrawJob& job) {
         // excluded by PublishUi's own target_w/h == 0 early-return before a job can ever be
         // dispatched -- this path is not expected to be reachable in practice, handled anyway
         // rather than assumed away.
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        job.log.published = false; // the redraw log marks it stale=1
+#endif
         return;
     }
     // Has the tick thread taken authority
@@ -2040,6 +2174,9 @@ void ModRuntime::RunRedrawJob(RedrawJob& job) {
         // superseded this one only repaints (and publishes) its own dirty region: remember ours
         // so the next published job publishes it as well (UnpublishedRegions).
         worker_unpublished.Note(job.extras, job.partial);
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        job.log.published = false; // the redraw log marks it stale=1
+#endif
         return; // see the staleness check above -- do not publish superseded pixels
     }
     // The actual publish, off the tick thread -- safe because AuxRouting's publish boundary is
@@ -2067,6 +2204,16 @@ void ModRuntime::RunRedrawJob(RedrawJob& job) {
     if (partial && !worker_unpublished.Empty()) {
         partial = worker_unpublished.Apply(job.extras, static_cast<s32>(worker_canvas.Width()),
                                            static_cast<s32>(worker_canvas.Height()));
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        if (!partial && job.log.enabled) {
+            // A skipped job's pixels owed to the screen widened this publish.
+            job.log.partial = false;
+            job.log.reason = "stale-recovery";
+            job.log.boxes.assign(1, {0, 0, static_cast<s32>(worker_canvas.Width()),
+                                     static_cast<s32>(worker_canvas.Height())});
+            job.log.area_px = job.log.canvas_px;
+        }
+#endif
     }
     if (partial) {
         PublishPartial(aux, worker_canvas, job.extras);
@@ -2556,6 +2703,35 @@ std::array<s32, 4> ModRuntime::BuildRenderExtras(const StateSnapshot& snapshot,
                 if (h == widget_sig[i]) {
                     continue;
                 }
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+                // EDEN_DSMOD_REDRAW_LOG=2: one line per dirty widget (the level is read only for a
+                // widget that is dirty, so a quiet scan pays nothing).
+                if (RedrawLogLevel() >= 2) {
+                    std::string dep = "hash";
+                    std::array<s32, 4> logged = widget_last_rect[i];
+                    if (repeat_template && i < repeat_state.size()) {
+                        const auto& st = repeat_state[i];
+                        if (st.valid && st.level == repeat_hash_level &&
+                            st.hash.size() == repeat_hash_elem.size()) {
+                            for (size_t k = 0; k < st.hash.size(); ++k) {
+                                if (st.hash[k] != repeat_hash_elem[k]) {
+                                    dep = std::format("repeat-row {}", k);
+                                    break;
+                                }
+                            }
+                        }
+                    } else if (candidate(i) != nullptr) {
+                        dep = "marker-candidate";
+                    }
+                    if (!repeat_template) {
+                        logged = WidgetEffectiveRect(w, target_w, target_h, snapshot, manifest,
+                                                     text_font, false);
+                    }
+                    LOG_INFO(Core, "{}",
+                             FormatRedrawWidgetLog(page.id, i, w.id, w.type, logged, dep,
+                                                   snapshot.tick));
+                }
+#endif
                 if (repeat_template && i < repeat_state.size()) {
                     // The same elements as last time, list-level inputs unchanged: repaint only
                     // the rows whose own hash moved (their old and new boxes).

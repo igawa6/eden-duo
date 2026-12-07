@@ -69,6 +69,7 @@
 #include "core/mods/mod_module.h"
 #include "core/mods/mod_nav.h"
 #include "core/mods/mod_persist.h"
+#include "core/mods/mod_redraw_log.h"
 #include "core/mods/mod_sources.h"
 #include "core/mods/mod_texture_readback.h"
 #include "core/mods/mod_types.h"
@@ -2108,7 +2109,22 @@ private:
         /// RenderPage sets `canvas_w`/`canvas_h`/`bg` itself off the worker's own target canvas,
         /// same as the synchronous path does off `canvas`.
         AuxDrawList draw_list;
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+        /// What the redraw log says about this frame (enabled = false when the log is off: nothing
+        /// is filled and the worker skips it). The worker adds the real draw time.
+        RedrawLogEntry log;
+#endif
     };
+
+#if EDEN_DSMOD_BUILD_DEV_TOOLS
+    /// The redraw log (EDEN_DSMOD_REDRAW_LOG, mod_redraw_log.h). EmitRedrawLog is called from the
+    /// redraw worker, the tick thread and page transitions, so the summary window is behind its own
+    /// mutex; only touched when the log is on.
+    void EmitRedrawLog(const RedrawLogEntry& entry);
+    std::mutex redraw_log_mutex;
+    RedrawLogSummary redraw_log_summary;                     ///< guarded by redraw_log_mutex
+    std::chrono::steady_clock::time_point redraw_log_window; ///< guarded by redraw_log_mutex
+#endif
 
     /// Single-slot coalescing mailbox, modelled directly on this codebase's own
     /// `AuxRouting::haptic_thread`/`NxAssetState::worker` lazy-start jthread pattern. "Coalescing,
