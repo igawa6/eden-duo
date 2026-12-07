@@ -955,9 +955,12 @@ private:
     /// yet). Guarded by module_asset_mutex.
     std::unordered_set<std::string> module_asset_preload_only;
     /// Runtime 26: preload-only pictures that would have needed an on-screen picture evicted to
-    /// fit the budget, so were dropped; a preload ask does not queue them again (a draw does).
-    /// Guarded by module_asset_mutex.
+    /// fit the budget, so were dropped, and preloaded pictures evicted before any draw used them;
+    /// a preload ask does not queue them again (a draw does). Guarded by module_asset_mutex.
     std::unordered_set<std::string> module_asset_preload_refused;
+    /// The most keys module_asset_preload_refused holds (one per hidden picture; past it a refused
+    /// picture can be asked for again).
+    static constexpr size_t PreloadRefusedMax = 4096;
     /// Runtime 26: cached pictures that landed for a preload and no draw has used yet; the only
     /// entries a preload-only landing may evict. Guarded by asset_cache_mutex.
     std::unordered_set<std::string> module_asset_preloaded;

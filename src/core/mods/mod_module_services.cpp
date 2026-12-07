@@ -484,6 +484,12 @@ void ModRuntime::DrainModuleImages() {
     // Locked for this whole loop (an LRU sweep plus insert per landed asset -- cheap, uncontended
     // today, matches every other image_cache mutation's own grain).
     std::vector<std::string> refused; // runtime 26: preload-only pictures that did not fit
+    // Runtime 26: preloaded pictures evicted before any draw used them. They are refused like the
+    // ones that did not fit, so a hidden widget does not ask for them again on the next frame: with
+    // more preloads than the budget holds, each would otherwise land, push another out and be
+    // asked for again, decoding the same pictures over and over (thousands of decodes per page
+    // visit on the Thor with an ACNH page full of preload widgets).
+    std::vector<std::string> evicted_preloads;
     {
         std::scoped_lock lock{asset_cache_mutex};
         for (auto& [key, image] : ready) {
@@ -518,6 +524,7 @@ void ModRuntime::DrainModuleImages() {
                         image_cache.erase(cached);
                     }
                     module_asset_used.erase(*victim);
+                    evicted_preloads.push_back(*victim);
                     module_asset_preloaded.erase(victim);
                 }
                 if (module_asset_bytes + bytes > ImageBudget) {
@@ -536,7 +543,9 @@ void ModRuntime::DrainModuleImages() {
                         (cached->second ? cached->second->pixels.size() : 0) * sizeof(u32);
                     image_cache.erase(cached);
                 }
-                module_asset_preloaded.erase(oldest->first);
+                if (module_asset_preloaded.erase(oldest->first) > 0) {
+                    evicted_preloads.push_back(oldest->first);
+                }
                 module_asset_used.erase(oldest);
             }
             module_asset_bytes += bytes;
@@ -548,7 +557,13 @@ void ModRuntime::DrainModuleImages() {
         std::scoped_lock lock{module_asset_mutex};
         for (const auto& key : refused) {
             ready.erase(key); // not cached: nothing new to draw
-            if (module_asset_preload_refused.size() < 1024) {
+            if (module_asset_preload_refused.size() < PreloadRefusedMax) {
+                module_asset_preload_refused.insert(key);
+            }
+        }
+        for (const auto& key : evicted_preloads) {
+            ready.erase(key); // no longer cached: nothing new to draw
+            if (module_asset_preload_refused.size() < PreloadRefusedMax) {
                 module_asset_preload_refused.insert(key);
             }
         }
