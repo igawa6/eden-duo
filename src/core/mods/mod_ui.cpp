@@ -60,26 +60,11 @@ std::string FadeBindSignature(const StateSnapshot& snapshot, const std::string& 
     return {};
 }
 
-/// WidgetType::Image: a picture (by src, bound name, table, threshold or format), whole,
-/// cropped, mirrored, turning, trembling or filled as a gauge.
-void DrawImage(const WidgetDrawContext& ctx) {
-    Canvas& canvas = ctx.canvas;
-    const Manifest& manifest = ctx.manifest;
-    const Page& page = ctx.page;
-    const StateSnapshot& snapshot = ctx.snapshot;
-    const ImageProvider& images = ctx.images;
-    const Widget& widget = ctx.widget;
-    const ViewTransform& view = ctx.view;
-    const size_t widget_index = ctx.widget_index;
-    s32& x = ctx.x;
-    s32& y = ctx.y;
-    const s32 rw = ctx.rw;
-    const s32 rh = ctx.rh;
-    const s64 value = ctx.value;
-    const s64 maximum = ctx.maximum;
-    if (!images) {
-        return;
-    }
+} // namespace
+
+const std::string* ResolveImageSource(const Widget& widget, s64 value,
+                                      const StateSnapshot& snapshot, const Manifest& manifest,
+                                      std::string& formatted) {
     // Images get the same linear transform as values, so an icon can be addressed as
     // "base id + upgrade level" straight out of two numbers the game keeps apart.
     s64 img_value = value;
@@ -88,20 +73,8 @@ void DrawImage(const WidgetDrawContext& ctx) {
     if (widget.div > 1)
         img_value /= widget.div;
     img_value += widget.add;
-    if (!widget.empty_src.empty()) {
-        if (const std::shared_ptr<const Image> under = images(widget.empty_src); under != nullptr) {
-            const auto& r = widget.empty_rect;
-            canvas.DrawImageRegion(
-                x, y, rw, rh, *under, static_cast<s32>(r[0] * static_cast<float>(under->w)),
-                static_cast<s32>(r[1] * static_cast<float>(under->h)),
-                std::max(1, static_cast<s32>((r[2] - r[0]) * static_cast<float>(under->w))),
-                std::max(1, static_cast<s32>((r[3] - r[1]) * static_cast<float>(under->h))),
-                widget.color);
-        }
-    }
     // Which picture, by reference: copying the key per draw cost an allocation per Image widget.
     const std::string* source = &widget.src;
-    std::string formatted; // src_format's result
     if (!widget.src_names.empty() && img_value >= 0 &&
         img_value < static_cast<s64>(widget.src_names.size())) {
         source = &widget.src_names[static_cast<size_t>(img_value)];
@@ -172,27 +145,106 @@ void DrawImage(const WidgetDrawContext& ctx) {
             }
         }
         if (formatted.empty() && source->empty()) {
-            return; // invalid/truncated format without a usable fallback source
+            return nullptr; // invalid/truncated format without a usable fallback source
         }
     }
     if (!widget.src_bind.empty()) {
         // The game names what it is showing; the package says which picture that is.
         const auto text = snapshot.texts.find(widget.src_bind);
         if (text == snapshot.texts.end()) {
-            return;
+            return nullptr;
         }
         const auto mapped = manifest.sprite_map.find(text->second);
         if (mapped == manifest.sprite_map.end()) {
             // Module-owned images use logical keys, validated by that module's decoder.
             if (!text->second.starts_with("module:")) {
-                return;
+                return nullptr;
             }
             source = &text->second;
         } else {
             source = &mapped->second;
         }
     }
-    std::shared_ptr<const Image> image = images(*source);
+    return source;
+}
+
+std::string ResolveImageSource(const Widget& widget, const StateSnapshot& snapshot,
+                               const Manifest& manifest) {
+    const s64 value = widget.bind.empty() ? 0 : snapshot.GetInt(widget.bind);
+    std::string formatted;
+    const std::string* const source =
+        ResolveImageSource(widget, value, snapshot, manifest, formatted);
+    return source == nullptr ? std::string{} : *source;
+}
+
+// Runtime 26: what the image provider is being asked for, per thread (ImageAskScope).
+namespace {
+thread_local ImageAsk current_image_ask = ImageAsk::Other;
+} // namespace
+
+ImageAsk CurrentImageAsk() {
+    return current_image_ask;
+}
+
+ImageAskScope::ImageAskScope(ImageAsk kind) : previous{current_image_ask} {
+    current_image_ask = kind;
+}
+
+ImageAskScope::~ImageAskScope() {
+    current_image_ask = previous;
+}
+
+namespace {
+
+/// WidgetType::Image: a picture (by src, bound name, table, threshold or format), whole,
+/// cropped, mirrored, turning, trembling or filled as a gauge.
+void DrawImage(const WidgetDrawContext& ctx) {
+    Canvas& canvas = ctx.canvas;
+    const Manifest& manifest = ctx.manifest;
+    const Page& page = ctx.page;
+    const StateSnapshot& snapshot = ctx.snapshot;
+    const ImageProvider& images = ctx.images;
+    const Widget& widget = ctx.widget;
+    const ViewTransform& view = ctx.view;
+    const size_t widget_index = ctx.widget_index;
+    s32& x = ctx.x;
+    s32& y = ctx.y;
+    const s32 rw = ctx.rw;
+    const s32 rh = ctx.rh;
+    const s64 value = ctx.value;
+    const s64 maximum = ctx.maximum;
+    if (!images) {
+        return;
+    }
+    if (!widget.empty_src.empty()) {
+        std::shared_ptr<const Image> under;
+        {
+            const ImageAskScope ask{ImageAsk::Drawn}; // runtime 26: an on-screen ask
+            under = images(widget.empty_src);
+        }
+        if (under != nullptr) {
+            const auto& r = widget.empty_rect;
+            canvas.DrawImageRegion(
+                x, y, rw, rh, *under, static_cast<s32>(r[0] * static_cast<float>(under->w)),
+                static_cast<s32>(r[1] * static_cast<float>(under->h)),
+                std::max(1, static_cast<s32>((r[2] - r[0]) * static_cast<float>(under->w))),
+                std::max(1, static_cast<s32>((r[3] - r[1]) * static_cast<float>(under->h))),
+                widget.color);
+        }
+    }
+    // Which picture, by reference (ResolveImageSource; shared with the runtime 26 preload ask and
+    // landed-picture attribution, so all three name the same key).
+    std::string formatted; // src_format's result
+    const std::string* const source =
+        ResolveImageSource(widget, value, snapshot, manifest, formatted);
+    if (source == nullptr) {
+        return;
+    }
+    std::shared_ptr<const Image> image;
+    {
+        const ImageAskScope ask{ImageAsk::Drawn}; // runtime 26: an on-screen ask
+        image = images(*source);
+    }
     // Pan and zoom on a picture is a narrower window onto it: at 2x we sample half the
     // source across the same rectangle. Panning is clamped so the content cannot be
     // dragged off its own frame and leave the user staring at nothing -- off its "pan_bounds"
@@ -1264,6 +1316,18 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                       WidgetHiddenHolding(widget, snapshot, widget.anim->gate.point)
                                 : WidgetHidden(widget, snapshot);
         if (hidden && widget.type != WidgetType::Map) {
+            // Runtime 26: a hidden "preload" Image still asks for its picture (not drawn), so a
+            // module picture for a group that opens later is decoded before the motion shows it.
+            if (widget.preload && widget.type == WidgetType::Image && images) {
+                const s64 value = widget.bind.empty() ? 0 : snapshot.GetInt(widget.bind);
+                std::string formatted;
+                if (const std::string* const source =
+                        ResolveImageSource(widget, value, snapshot, manifest, formatted);
+                    source != nullptr && !source->empty()) {
+                    const ImageAskScope ask{ImageAsk::Preload};
+                    (void)images(*source);
+                }
+            }
             continue;
         }
         // Where this widget is currently looking, if the user has dragged or pinched it.
