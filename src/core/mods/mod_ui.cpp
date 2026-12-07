@@ -463,7 +463,7 @@ void DrawLabel(const WidgetDrawContext& ctx) {
                           : scale * 5 + (static_cast<s32>(lines.size()) - 1) * (scale * 5 + gap);
         ty += (widget.text_center_h - height) / 2;
     }
-    // Runtime 26: tint / tint_bind replace `color` as the text colour (no tint keys: `color`
+    // Runtime 27: tint / tint_bind replace `color` as the text colour (no tint keys: `color`
     // as before). Colour markup spans inside the text still override it; an outline_copy widget
     // that declares a tint is drawn in the tint, like any other widget.
     const u32 text_color = WidgetTint(widget, snapshot, widget.color);
@@ -542,7 +542,7 @@ void DrawValue(const WidgetDrawContext& ctx) {
     if (widget.text_center_h > 0) {
         ty += (widget.text_center_h - widget.text_scale * 5) / 2;
     }
-    // Runtime 26: tint / tint_bind replace `color` as the text colour (as on a label).
+    // Runtime 27: tint / tint_bind replace `color` as the text colour (as on a label).
     const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     if (widget.suffix.empty()) {
         canvas.DrawTextAligned(x, ty, buf, widget.text_scale, text_color, widget.align);
@@ -788,7 +788,7 @@ void DrawButton(const WidgetDrawContext& ctx) {
         canvas.FillRect(x, y, rw, rh, widget.bg);
         canvas.FrameRect(x, y, rw, rh, border, widget.color);
     }
-    // Runtime 26: tint / tint_bind replace `color` as the caption's colour; the frame / pill
+    // Runtime 27: tint / tint_bind replace `color` as the caption's colour; the frame / pill
     // border above keeps `color`.
     const u32 text_color = WidgetTint(widget, ctx.snapshot, widget.color);
     if (widget.align == 1) {

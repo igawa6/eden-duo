@@ -217,13 +217,14 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-///   26     Text colour bind and map tint: "tint" / "tint_bind" / "tint_colors" also colour a
+///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   27     Text colour bind and map tint: "tint" / "tint_bind" / "tint_colors" also colour a
 ///          label / value / button caption (replacing "color"; colour markup spans still win) and
 ///          tint a map's base picture (markers, labels, pins and overlays are not tinted);
 ///          "tint_blend": true on any widget with "tint_colors" blends a fractional bound value
 ///          between the two neighbouring colours per channel (alpha too). Older runtimes ignore
 ///          the keys on text and maps and truncate the index.
-inline constexpr u32 DualScreenRuntimeVersion = 26;
+inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished

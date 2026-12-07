@@ -773,7 +773,7 @@ void ParseNav(const nlohmann::json& json, NavConfig& out) {
 
 /// Runtime 16: image transforms and fills ("rotate", "rotate_bind", "pivot", "scale_bind",
 /// "tint", "tint_bind", "tint_colors", "fill", "slice", "fill_dir", Bar "image"). Every key is
-/// optional and its absence leaves the widget exactly as before runtime 16. Runtime 26 adds
+/// optional and its absence leaves the widget exactly as before runtime 16. Runtime 27 adds
 /// "tint_blend", and tint / tint_bind / tint_colors also colour Label / Value / Button text and
 /// tint a Map's base picture (this runs for every widget type, so no type gate here).
 void ParseImageStyleKeys(const nlohmann::json& w, Widget& widget) {
@@ -798,7 +798,7 @@ void ParseImageStyleKeys(const nlohmann::json& w, Widget& widget) {
         widget.has_tint = true;
     }
     widget.tint_bind = StringOr(w, "tint_bind");
-    // Runtime 26: "tint_blend": true blends fractional tint_bind values between tint_colors.
+    // Runtime 27: "tint_blend": true blends fractional tint_bind values between tint_colors.
     widget.tint_blend = w.contains("tint_blend") && w.at("tint_blend").is_boolean() &&
                         w.at("tint_blend").get<bool>();
     if (w.contains("tint_colors") && w.at("tint_colors").is_array()) {

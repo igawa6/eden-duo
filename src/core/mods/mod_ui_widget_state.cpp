@@ -91,7 +91,7 @@ std::array<s32, 4> TransformedImageBounds(s32 x, s32 y, s32 rw, s32 rh, float de
 
 u32 WidgetTint(const Widget& widget, const StateSnapshot& snapshot, u32 fallback) {
     if (!widget.tint_bind.empty() && !widget.tint_colors.empty()) {
-        // Runtime 26: with tint_blend the float form of the bound value is read first (an int
+        // Runtime 27: with tint_blend the float form of the bound value is read first (an int
         // point of the same name is the fallback), since SnapshotNumber would take the int form
         // and lose the fraction; without it the lookup is exactly as before.
         std::optional<f64> v;
@@ -108,7 +108,7 @@ u32 WidgetTint(const Widget& widget, const StateSnapshot& snapshot, u32 fallback
             if (!widget.tint_blend) {
                 return widget.tint_colors[lo];
             }
-            // Runtime 26: index 2.25 = 75% colours[2] + 25% colours[3], per channel incl. alpha.
+            // Runtime 27: index 2.25 = 75% colours[2] + 25% colours[3], per channel incl. alpha.
             const size_t hi = std::min(lo + 1, widget.tint_colors.size() - 1);
             const f64 frac = *v - static_cast<f64>(lo);
             const u32 a = widget.tint_colors[lo], b = widget.tint_colors[hi];
