@@ -816,6 +816,12 @@ ModRuntime::ActionResult ModRuntime::RunAction(const Action& action, const State
         flag_persistence.SaveIfChanged(flags); // only "persist_flags", only when one changed
         break;
     }
+    case ActionKind::RestartModule:
+        // Runtime 27: a flag only. The error page that shows this button runs after the module
+        // was shut down, so the work happens on the next tick (PollModuleRestart).
+        ModuleRestart::Request(module_restart);
+        LOG_INFO(Core, "DSMod: action '{}' requests a module restart", action.name);
+        break;
     case ActionKind::None:
         return ActionResult::Skipped;
     }

@@ -110,7 +110,12 @@ void ModRuntime::DrivePageBinds(const StateSnapshot& snapshot) {
         action.easing = target.easing;
         action.shadow = target.shadow;
         action.origin = target.origin;
+        const size_t from_page = current_page;
         const ActionResult result = RunAction(action, snapshot);
+        if (bind.point == "module_error") {
+            // Runtime 27: remember where the error page was entered from ("restart_module").
+            ModuleRestart::NoteErrorBind(module_restart, from_page, current_page);
+        }
         LOG_INFO(Core, "DSMod: page_bind '{}' {} {:g} -> page '{}' ({})", bind.point,
                  st.pending_equal ? "==" : "!=", bind.equals, target.page,
                  result == ActionResult::Done ? "done" : "skipped");
