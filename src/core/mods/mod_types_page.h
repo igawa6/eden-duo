@@ -486,7 +486,7 @@ struct Widget {
     /// previous picture. For identity-changing widgets (a list row bound to a different item each
     /// time), where holding the old picture would show the wrong item. true (default) = as before.
     bool src_hold{true};
-    /// Image (runtime 26): true = while the page is shown, ask for the resolved picture even while
+    /// Image (runtime 27): true = while the page is shown, ask for the resolved picture even while
     /// the widget is hidden (anim group closed, hide_bind, need_bind), without drawing it, so it is
     /// decoded before a motion reveals it. false (default) = a hidden widget asks for nothing.
     bool preload{false};

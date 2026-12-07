@@ -222,7 +222,7 @@ void DrawImage(const WidgetDrawContext& ctx) {
                 widget.color);
         }
     }
-    // Which picture, by reference (ResolveImageSource; shared with the runtime 26 preload ask and
+    // Which picture, by reference (ResolveImageSource; shared with the runtime 27 preload ask and
     // landed-picture attribution, so all three name the same key).
     std::string formatted; // src_format's result
     const std::string* const source =
@@ -1226,7 +1226,7 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                       WidgetHiddenHolding(widget, snapshot, widget.anim->gate.point)
                                 : WidgetHidden(widget, snapshot);
         if (hidden && widget.type != WidgetType::Map) {
-            // Runtime 26: a hidden "preload" Image still asks for its picture (not drawn), so a
+            // Runtime 27: a hidden "preload" Image still asks for its picture (not drawn), so a
             // module picture for a group that opens later is decoded before the motion shows it.
             if (widget.preload && widget.type == WidgetType::Image && images) {
                 const s64 value = widget.bind.empty() ? 0 : snapshot.GetInt(widget.bind);

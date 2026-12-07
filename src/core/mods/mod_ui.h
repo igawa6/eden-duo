@@ -51,7 +51,7 @@ struct Image {
 /// value, regardless of what the cache does meanwhile).
 using ImageProvider = std::function<std::shared_ptr<const Image>(const std::string& src)>;
 /// Why an ImageProvider is being called, per thread, so the runtime can tell an Image widget's
-/// picture from a hidden "preload" widget's (runtime 26) and from everything else (a map raster, a
+/// picture from a hidden "preload" widget's (runtime 27) and from everything else (a map raster, a
 /// bar or pips sprite, a highlight), and repaint only the widgets drawing a picture that lands
 /// late. Set around the call by ImageAskScope; `Other` when nothing set it.
 enum class ImageAsk : u8 {
@@ -764,7 +764,7 @@ bool WidgetHiddenHolding(const Widget& widget, const StateSnapshot& snapshot,
 /// `src_bind` text mapped through the manifest's sprite_map (or a raw "module:" key). nullptr
 /// when it draws no picture (an unpublished src_bind, an unmapped name, an unusable format).
 /// `formatted` holds a src_format result the return value may point into. Shared by DrawImage, the
-/// runtime 26 preload ask and landed-picture attribution, so all three name the same key.
+/// runtime 27 preload ask and landed-picture attribution, so all three name the same key.
 const std::string* ResolveImageSource(const Widget& widget, s64 value,
                                       const StateSnapshot& snapshot, const Manifest& manifest,
                                       std::string& formatted);

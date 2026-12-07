@@ -1698,7 +1698,7 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                     if (w.contains("src_hold") && w.at("src_hold").is_boolean()) {
                         widget.src_hold = w.at("src_hold").get<bool>();
                     }
-                    // Runtime 26: "preload": true = a hidden Image still asks for its picture.
+                    // Runtime 27: "preload": true = a hidden Image still asks for its picture.
                     if (w.contains("preload") && w.at("preload").is_boolean()) {
                         widget.preload = w.at("preload").get<bool>();
                     }

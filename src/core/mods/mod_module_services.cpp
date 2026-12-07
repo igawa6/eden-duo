@@ -483,8 +483,8 @@ void ModRuntime::DrainModuleImages() {
     // image_cache writer -- see CacheFindImage/CachePutImage's own comments.
     // Locked for this whole loop (an LRU sweep plus insert per landed asset -- cheap, uncontended
     // today, matches every other image_cache mutation's own grain).
-    std::vector<std::string> refused; // runtime 26: preload-only pictures that did not fit
-    // Runtime 26: preloaded pictures evicted before any draw used them. They are refused like the
+    std::vector<std::string> refused; // runtime 27: preload-only pictures that did not fit
+    // Runtime 27: preloaded pictures evicted before any draw used them. They are refused like the
     // ones that did not fit, so a hidden widget does not ask for them again on the next frame: with
     // more preloads than the budget holds, each would otherwise land, push another out and be
     // asked for again, decoding the same pictures over and over (thousands of decodes per page
@@ -503,7 +503,7 @@ void ModRuntime::DrainModuleImages() {
                 module_asset_preloaded.erase(key);
             }
             if (preload_only.contains(key)) {
-                // Runtime 26: a picture only a hidden "preload" widget asked for makes room by
+                // Runtime 27: a picture only a hidden "preload" widget asked for makes room by
                 // evicting other unused preloads (oldest first), never a picture a draw used; when
                 // that is not enough it is dropped (refused below) and the budget holds.
                 while (module_asset_bytes + bytes > ImageBudget &&
@@ -659,7 +659,7 @@ std::shared_ptr<const Image> ModRuntime::GetModuleImage(const std::string& key) 
         // evicts module_asset_used under asset_cache_mutex: an unguarded operator[] here raced that
         // (UB; an insert rehashing under the worker's lookup). Touch only an entry that exists, so
         // a key the eviction sweep just dropped is not re-added as a stale, image-less entry.
-        // Runtime 26: a preload ask (a hidden widget) does not count as use, so it never keeps a
+        // Runtime 27: a preload ask (a hidden widget) does not count as use, so it never keeps a
         // picture ahead of on-screen ones in the LRU; a draw or any other use does, and makes a
         // preloaded picture an ordinary one.
         if (CurrentImageAsk() != ImageAsk::Preload) {

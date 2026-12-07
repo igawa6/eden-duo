@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 igawa6
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runtime 26 (preload): an Image widget's "preload": true asks for its picture while the widget
+// Runtime 27 (preload): an Image widget's "preload": true asks for its picture while the widget
 // is hidden (hide_bind, need_bind, a closed anim group) without drawing it (RenderPage's
 // hidden-widget skip, mod_ui.cpp).
 
@@ -51,7 +51,7 @@ Widget PreloadImage(const std::string& src) {
 } // namespace
 
 TEST_CASE("DSMod preload: a hidden preload Image asks for its picture and draws nothing",
-          "[dsmod][runtime26][preload]") {
+          "[dsmod][runtime27][preload]") {
     Page page;
     page.id = "p";
     page.widgets.push_back(PreloadImage("module:pic"));
