@@ -33,6 +33,7 @@ target_sources(tests PRIVATE
     core/mods/text_markup.cpp
     core/mods/text_slant.cpp
     core/mods/runtime17_text.cpp
+    core/mods/runtime27_anim_groups.cpp
     core/mods/ui_render.cpp
     core/mods/widget_position.cpp
     video_core/aux_routing.cpp

@@ -188,7 +188,8 @@ void ModRuntime::UpdateGroupAnims(const StateSnapshot& snapshot) {
                 })) {
                 continue;
             }
-            GroupDef def{w.anim, AnimGroupBox(widgets, w.anim->key)};
+            // Runtime 27: a dist slide's box grows on the side it comes from (AnimGroupDrawBox).
+            GroupDef def{w.anim, AnimGroupDrawBox(*w.anim, AnimGroupBox(widgets, w.anim->key))};
             if (def.box[2] <= 0 || def.box[3] <= 0) {
                 LOG_WARNING(Core,
                             "DSMod: anim group '{}' has no box (give \"box\" or sized widgets)",

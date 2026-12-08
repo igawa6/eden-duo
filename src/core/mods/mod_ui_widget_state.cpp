@@ -463,6 +463,86 @@ std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::s
     return {x0, y0, x1 - x0, y1 - y0};
 }
 
+bool AnimGroupHolds(const std::array<s32, 4>& box, const Widget& widget) {
+    const auto& r = widget.rect;
+    const bool sized = r[2] > 0 && r[3] > 0;
+    if (!sized && (widget.type == WidgetType::Rect || widget.type == WidgetType::Image)) {
+        return false; // spans the canvas (RenderPage's unsized background / title icon)
+    }
+    const s32 w = std::max(0, r[2]), h = std::max(0, r[3]);
+    return r[0] >= box[0] && r[1] >= box[1] && r[0] + w <= box[0] + box[2] &&
+           r[1] + h <= box[1] + box[3];
+}
+
+std::array<s32, 4> AnimGroupDrawBox(const WidgetAnim& anim, const std::array<s32, 4>& box) {
+    const s32 d = static_cast<s32>(anim.dist);
+    if (d <= 0 || box[2] <= 0 || box[3] <= 0) {
+        return box;
+    }
+    switch (anim.from) {
+    case WidgetAnim::From::Right:
+        return {box[0], box[1], box[2] + d, box[3]};
+    case WidgetAnim::From::Left:
+        return {box[0] - d, box[1], box[2] + d, box[3]};
+    case WidgetAnim::From::Top:
+        return {box[0], box[1] - d, box[2], box[3] + d};
+    case WidgetAnim::From::Bottom:
+        return {box[0], box[1], box[2], box[3] + d};
+    case WidgetAnim::From::Fade:
+    case WidgetAnim::From::Widget:
+    default:
+        return box;
+    }
+}
+
+void AnimGroupPose(const WidgetAnim& anim, const std::array<s32, 4>& box,
+                   const std::array<s32, 4>& origin_box, float e, RenderAnimGroup& rg) {
+    const float hidden_part = 1.0f - e;
+    // A dist slide travels dist px and fades as it goes (its widgets would otherwise pop in dist
+    // px away); without dist it travels the whole box, sliding in from the box edge.
+    const bool short_slide = anim.dist > 0;
+    const auto travel = [&](s32 box_side) {
+        const float span =
+            short_slide ? static_cast<float>(anim.dist) : static_cast<float>(box_side);
+        return static_cast<s32>(std::lround(span * hidden_part));
+    };
+    switch (anim.from) {
+    case WidgetAnim::From::Right:
+        rg.dx = travel(box[2]);
+        break;
+    case WidgetAnim::From::Left:
+        rg.dx = -travel(box[2]);
+        break;
+    case WidgetAnim::From::Top:
+        rg.dy = -travel(box[3]);
+        break;
+    case WidgetAnim::From::Bottom:
+        rg.dy = travel(box[3]);
+        break;
+    case WidgetAnim::From::Fade:
+        rg.alpha = e;
+        break;
+    case WidgetAnim::From::Widget: {
+        // Grows out of / shrinks into origin_box: the widgets keep their real (final)
+        // rect and only the clip box lerps from the origin to the group's own box, so the
+        // group appears to expand from the origin widget rather than a straight edge --
+        // at zero extra per-frame cost over the box-redraw every other style already pays
+        // (no pixel scaling: it is the same "redraw the box, clipped" draw as the other
+        // styles, just clipped to a smaller, moving rect while e < 1).
+        const auto& o = origin_box;
+        const auto lerp = [e](s32 a, s32 b) {
+            return static_cast<s32>(
+                std::lround(static_cast<float>(a) + static_cast<float>(b - a) * e));
+        };
+        rg.box = {lerp(o[0], box[0]), lerp(o[1], box[1]), lerp(o[2], box[2]), lerp(o[3], box[3])};
+        return;
+    }
+    }
+    if (short_slide && anim.from != WidgetAnim::From::Fade) {
+        rg.alpha = e;
+    }
+}
+
 std::optional<std::array<s32, 4>> WidgetRectById(const std::vector<Widget>& widgets,
                                                  const std::string& id) {
     if (id.empty()) {
