@@ -2416,42 +2416,7 @@ std::array<s32, 4> ModRuntime::BuildRenderExtras(const StateSnapshot& snapshot,
         rg.shown = g->second.open || g->second.pos > 0.0f;
         if (rg.moving) {
             const float e = ApplyEasing(def.anim->easing, g->second.pos);
-            const float hidden_part = 1.0f - e;
-            switch (def.anim->from) {
-            case WidgetAnim::From::Right:
-                rg.dx = static_cast<s32>(std::lround(static_cast<float>(def.box[2]) * hidden_part));
-                break;
-            case WidgetAnim::From::Left:
-                rg.dx =
-                    -static_cast<s32>(std::lround(static_cast<float>(def.box[2]) * hidden_part));
-                break;
-            case WidgetAnim::From::Top:
-                rg.dy =
-                    -static_cast<s32>(std::lround(static_cast<float>(def.box[3]) * hidden_part));
-                break;
-            case WidgetAnim::From::Bottom:
-                rg.dy = static_cast<s32>(std::lround(static_cast<float>(def.box[3]) * hidden_part));
-                break;
-            case WidgetAnim::From::Fade:
-                rg.alpha = e;
-                break;
-            case WidgetAnim::From::Widget: {
-                // Grows out of / shrinks into origin_box: the widgets keep their real (final)
-                // rect and only the clip box lerps from the origin to the group's own box, so the
-                // group appears to expand from the origin widget rather than a straight edge --
-                // at zero extra per-frame cost over the box-redraw every other style already pays
-                // (no pixel scaling: it is the same "redraw the box, clipped" draw as the other
-                // styles, just clipped to a smaller, moving rect while e < 1).
-                const auto& o = def.origin_box;
-                const auto lerp = [e](s32 a, s32 b) {
-                    return static_cast<s32>(
-                        std::lround(static_cast<float>(a) + static_cast<float>(b - a) * e));
-                };
-                rg.box = {lerp(o[0], def.box[0]), lerp(o[1], def.box[1]), lerp(o[2], def.box[2]),
-                          lerp(o[3], def.box[3])};
-                break;
-            }
-            }
+            AnimGroupPose(*def.anim, def.box, def.origin_box, e, rg);
         }
         if ((rg.moving || g->second.settle_pending) && def.box[2] > 0 && def.box[3] > 0) {
             add_rect(def.box[0], def.box[1], def.box[2], def.box[3]);

@@ -95,6 +95,10 @@ struct WidgetAnim {
     /// size/position (looked up on the same page, expanded widgets, at animation start).
     std::string origin_widget;
     u32 ms{180};
+    /// Runtime 27: a right/left/top/bottom slide travels this many px instead of the box size,
+    /// fading in as it travels (0 = the box size, no fade, as before). The group's box grows by
+    /// dist on the side the widgets come from, so they stay unclipped (AnimGroupDrawBox).
+    u32 dist{0};
     Easing easing{Easing::EaseOut};
     bool has_box{false};
     std::array<s32, 4> box{};
@@ -669,6 +673,10 @@ struct Page {
     /// Runtime 17: controller focus order, widget ids (a repeat template's own "x_{i}" id stands
     /// for all its elements). Empty = geometric navigation over every tappable widget.
     std::vector<std::string> nav_order;
+    /// Runtime 27: page-level "anim_groups", in manifest order. Each entry's box picks its members
+    /// at parse time: every widget without its own "anim" whose rect lies inside the box gets the
+    /// entry as its anim (the first entry that holds it wins), so one entry moves many widgets.
+    std::vector<std::shared_ptr<const WidgetAnim>> anim_groups;
 };
 
 } // namespace Core::Mods

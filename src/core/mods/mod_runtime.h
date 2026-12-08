@@ -217,7 +217,14 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   27     Page "anim_groups": [{group, bind, from, ms, easing, box, dist}] -- one entry gives its
+///          anim to every widget without its own "anim" whose rect lies inside "box" (the first
+///          entry that holds a widget wins; ParsePageAnimGroups). Anim "dist": a right / left /
+///          top / bottom slide travels dist px with a fade instead of the box size, and its box
+///          grows by dist on that side (AnimGroupDrawBox). Older runtimes ignore both keys: the
+///          widgets show without motion.
+inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished

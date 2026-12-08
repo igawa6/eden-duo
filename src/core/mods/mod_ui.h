@@ -474,6 +474,23 @@ struct RenderExtras {
 /// members' rects that have a size. {0,0,0,0} when the page has no such group.
 std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::string& key);
 
+/// Runtime 27: a page "anim_groups" box holds this widget: its rect lies inside the box (an
+/// unsized text widget by its anchor point; an unsized rect / image spans the canvas, never held).
+[[nodiscard]] bool AnimGroupHolds(const std::array<s32, 4>& box, const Widget& widget);
+
+/// Runtime 27: the box a group clips to and redraws while it moves: `box` grown by the anim's
+/// `dist` on the side a right/left/top/bottom slide comes from (unchanged for dist 0, fade and
+/// widget:), so the widgets are never cut while they travel.
+[[nodiscard]] std::array<s32, 4> AnimGroupDrawBox(const WidgetAnim& anim,
+                                                  const std::array<s32, 4>& box);
+
+/// A moving group's pose at eased progress `e` (0 = hidden, 1 = in place): sets `rg`'s dx / dy /
+/// alpha / box from the anim's style and the group's draw box `box`. A slide travels the box size,
+/// or `dist` px with a fade when dist is set (runtime 27); widget: lerps the clip box from
+/// `origin_box`.
+void AnimGroupPose(const WidgetAnim& anim, const std::array<s32, 4>& box,
+                   const std::array<s32, 4>& origin_box, float e, RenderAnimGroup& rg);
+
 /// The rect of the first widget with this id (expanded widgets, so repeats/{i} and x_bind/y_bind
 /// already resolved), or nullopt when there is none / the id is empty. Shared by the page-level
 /// "origin" key (grow/shrink) and the group-level "from": "widget:<id>".
