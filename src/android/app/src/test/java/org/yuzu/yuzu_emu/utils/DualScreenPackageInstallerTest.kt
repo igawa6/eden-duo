@@ -72,7 +72,7 @@ class DualScreenPackageInstallerTest {
             DualScreenPackageInstaller.validateExtractedPackage(root, titleId, emptyList())?.error
         )
 
-        File(root, "package.json").writeText("{\"padding\":\"${"x".repeat(4 * 1024 * 1024)}\"}")
+        File(root, "package.json").writeText("{\"padding\":\"${"x".repeat(8 * 1024 * 1024)}\"}")
         assertEquals(
             DualScreenPackageInstaller.Error.ArchiveTooLarge,
             DualScreenPackageInstaller.validateExtractedPackage(root, titleId, emptyList())?.error

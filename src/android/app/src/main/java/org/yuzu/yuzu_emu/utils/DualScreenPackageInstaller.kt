@@ -29,7 +29,7 @@ object DualScreenPackageInstaller {
     private const val MAX_EXPANDED_BYTES = 1024L * 1024 * 1024
     private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
     private const val MAX_ENTRIES = 10000
-    private const val MAX_METADATA_BYTES = 4L * 1024 * 1024
+    private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
     private const val PROGRESS_STEP = 256L * 1024
     private const val BACKUP_PREFIX = ".DualScreen-"
     private const val BACKUP_SUFFIX = ".backup"

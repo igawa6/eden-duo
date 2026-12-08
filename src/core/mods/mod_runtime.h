@@ -170,7 +170,7 @@ namespace Core::Mods {
 ///          images.
 ///   19     format-2 guest helpers (separate RX code, main/code relocations and mailbox epoch),
 ///          Ready/page/auxiliary helper lifecycle; exact bounded package metadata and transactional
-///          reload validation. Metadata is 4 MiB, plans 1 MiB, native modules 64 MiB; ABI 1 stays.
+///          reload validation. Metadata is 4 MiB (8 MiB from 27), plans 1 MiB, native modules 64 MiB; ABI 1 stays.
 ///          This boundary does not implement a controller binding router or guest viewport API.
 ///   20     arbitrary analog stick vectors, normalized diagonal aliases and atomic input chords;
 ///          write-extension batches of up to 32 ops (EDEN_DSMOD_WRITE_BATCH_MAX_OPS, 16 before).
@@ -217,7 +217,12 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   27     Package metadata (package.json, manifest.json, per-build data json) may be up to 8 MiB
+///          (4 MiB before); plans stay 1 MiB, native modules 64 MiB. An older runtime logs the
+///          file as over its limit and does not load the package, so a package whose manifest is
+///          over 4 MiB declares "min_runtime": 27.
+inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
