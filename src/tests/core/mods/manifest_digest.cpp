@@ -383,6 +383,7 @@ std::string R(const WidgetAnim& o) {
     F(from);
     F(origin_widget);
     F(ms);
+    F(dist); // runtime 27
     F(easing);
     F(has_box);
     F(box);
@@ -1086,6 +1087,7 @@ std::string PageHeader(const Page& o) {
     F(mirror_rect);
     F(no_auto_leave);
     F(nav_order);
+    F(anim_groups); // runtime 27
     dd.out += std::format(" widgets#={} scrolls#={}", o.widgets.size(), o.scrolls.size());
     DUMP_END;
 }
@@ -1289,7 +1291,7 @@ void CheckLayouts() {
     // clang-format off
     const Size sizes[] = {
         {"Manifest", sizeof(Manifest), 2488}, // runtime 25: canvas_alt_w/_h/_when
-        {"Page", sizeof(Page), 160},
+        {"Page", sizeof(Page), 184}, // runtime 27: anim_groups
         {"Widget", sizeof(Widget), 2376}, // runtime 25: rect_alt, wrap_width_alt, src_hold
         {"ChartSpec", sizeof(ChartSpec), 64},
         {"ViewDefaultBinds", sizeof(ViewDefaultBinds), 128},
@@ -1298,7 +1300,7 @@ void CheckLayouts() {
         {"MapWidgetExtras::Group", sizeof(MapWidgetExtras::Group), 112},
         {"MapWidgetExtras::LabelStyle", sizeof(MapWidgetExtras::LabelStyle), 24},
         {"MapWidgetExtras::Overlay", sizeof(MapWidgetExtras::Overlay), 200},
-        {"WidgetAnim", sizeof(WidgetAnim), 136},
+        {"WidgetAnim", sizeof(WidgetAnim), 144}, // runtime 27: dist
         {"Action", sizeof(Action), 824}, // runtime 25: zoom_factor
         {"ActionValue", sizeof(ActionValue), 56},
         {"DataPoint", sizeof(DataPoint), 368},
