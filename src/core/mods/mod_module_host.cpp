@@ -499,7 +499,7 @@ void ModRuntime::InitializeGameModule() {
         auto parsed = ReadPackageJson(manifest.asset_dir->GetFile("manifest.json"));
         if (!parsed || !parsed->is_object()) {
             throw std::runtime_error(
-                "The dual-screen manifest could not be read (missing, invalid or over 4 MiB).");
+                "The dual-screen manifest could not be read (missing, invalid or over 8 MiB).");
         }
         auto config = std::move(*parsed);
         config["_build_match"] = !manifest.build_id_file.empty();

@@ -13,7 +13,7 @@
 
 namespace Core::Mods {
 
-inline constexpr size_t MaxPackageMetadataBytes = 4 * 1024 * 1024;
+inline constexpr size_t MaxPackageMetadataBytes = 8 * 1024 * 1024;
 inline constexpr size_t MaxLoadPlanBytes = 1024 * 1024;
 inline constexpr size_t MaxNativeModuleBytes = 64 * 1024 * 1024;
 

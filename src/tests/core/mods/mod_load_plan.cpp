@@ -333,6 +333,10 @@ TEST_CASE("DSMod metadata and plans share exact bounded reads", "[dsmod][load-pl
         }
         return std::make_shared<FileSys::VectorVfsFile>(std::move(bytes));
     };
+    // Runtime 27: metadata is 8 MiB (4 MiB before); a 6 MiB manifest (the ACNH one is about 2 MiB
+    // and growing) reads, one byte past 8 MiB does not.
+    STATIC_REQUIRE(MaxPackageMetadataBytes == 8 * 1024 * 1024);
+    REQUIRE(ReadPackageJson(file(6 * 1024 * 1024)));
     REQUIRE(ReadPackageJson(file(MaxLoadPlanBytes + 1)));
     REQUIRE(ReadPackageJson(file(MaxPackageMetadataBytes)));
     REQUIRE_FALSE(ReadPackageJson(file(MaxPackageMetadataBytes + 1)));
