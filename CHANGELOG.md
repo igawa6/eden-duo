@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.2
+
+**New**
+
+- Dual-screen runtime 26 for companion makers: a wide alternate canvas, `canvas_wide`, so one companion can bring a second layout for 4:3 and other wide screens next to its usual one. The wide layout is used only on screens clearly wider than the companion's own canvas, never on tall or square ones, and older Eden Duo versions simply keep the usual layout. Companions can also check which layout is showing with `@screen.canvas_alt`, and the built-in settings page follows the active layout.
+
+**Updated**
+
+- Based on Eden nightly [v1796709313.34de325f73](https://git.eden-emu.dev/eden-ci/nightly/releases/tag/v1796709313.34de325f73) from 2026-12-08, with upstream's fixes since 1.4.1, among them a crash fix in the Android quick settings, controllers disconnecting correctly in games that use several applets, a shader fix for some games and a fallback to the regular CPU backend when NCE is not available. All companions keep working.
+- When a companion picture finishes loading, only the parts of the companion that show it are redrawn, which keeps companions smoother while art streams in.
+
+**Fixed**
+
+- The update badge on a companion now compares it only with newer versions of the same companion, so a game with two different companions no longer reports the other one as an update.
+
 ## 1.4.1
 
 **New**
