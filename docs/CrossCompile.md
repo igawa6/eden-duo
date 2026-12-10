@@ -82,11 +82,13 @@ EOF
 
 Crossdev is not perfect, and you may face some challenges with packages that are not properly keyworded or have issues on specific architectures. These behaviors are, unfortunately, not well documented, and certain build systems such as Meson--and certain troublesome packages like GTK--are generally unfriendly towards cross-compilation.
 
-Thus, it may be desirable to emerge a minimal set of dependencies and allow Eden's build system to handle the rest for you. At a minimum, you *only* need standard system libraries (Crossdev does this for you) and Qt:
+Thus, it may be desirable to emerge a minimal set of dependencies and allow Eden's build system to handle the rest for you. At a minimum, you *only* need standard system libraries (Crossdev does this for you), Qt, libdrm, and libva:
 
 ```sh
-sudo emerge-aarch64-unknown-linux-gnu dev-qt/qtbase:6 dev-qt/qtcharts:6
+sudo emerge-aarch64-unknown-linux-gnu dev-qt/qtbase:6 dev-qt/qtcharts:6 media-libs/libva x11-libs/libdrm
 ```
+
+You may also need some X11 libraries.
 
 From here, CPMUtil will take care of everything else. For extra insurance, you may want to set `-DCPMUTIL_FORCE_BUNDLED=ON` in your configure command.
 
@@ -165,3 +167,49 @@ cmake -S . -B build/msvc-arm -DXWIN_PATH=$PWD/.cache/xwin --toolchain CMakeModul
 
 cmake --build build/msvc-arm
 ```
+
+## macOS from Linux
+
+This compiles Eden in the same way that our native macOS Clang builds are made.
+
+First off, you *must* have a host Qt installed. If you want localization, install Qt Tools as well. Take note of where it's located; usually this will be `/usr/lib/qt`, or `/usr/lib64/qt6`, or something along those lines. You will also need a Clang 21+ build with Darwin support included. Most distributions will have this by default.
+
+Then, you will need to install `mig` (Mach-O Interface Generator):
+
+```sh
+git clone --branch=cross_platform https://github.com/markmentovai/bootstrap_cmds
+cd bootstrap_cmds
+autoreconf --install
+sh configure
+make
+sudo make install
+```
+
+Finally, you will need to set up a Mac OS SDK. You can set this up wherever; automated setup may come in the future. Download the latest [xmac](https://github.com/Jarred-Sumner/xmac), or any other command-line tool to download the MacOS SDK, then create a splat:
+
+```sh
+curl -fsSL https://github.com/jarred-sumner/xmac/releases/latest/download/xmac-linux-x64 -o xmac
+chmod +x xmac
+./xmac splat --accept-license
+```
+
+A good place to put this would be in Eden's `.cache` directory.
+
+Once all of those are setup, configure:
+
+```sh
+cmake -S . -B build/macos -DXMAC_PATH=$PWD/.cache/xmac-sdk --toolchain CMakeModules/toolchains/MacOSCross.cmake \
+    -GNinja -DQT_HOST_PATH=/usr/lib64/qt6 -DCMAKE_BUILD_TYPE=Release
+```
+
+- `XMAC_PATH` is wherever you put the xwin splat.
+- `QT_HOST_PATH` is the host installation of Qt 6 you noted earlier.
+- This can be a bit slow during incremental builds, so `-DUSE_CCACHE=ON` is recommended.
+
+From there, just build as normal:
+
+```sh
+cmake --build build/macos
+```
+
+Your macOS app package will then be in `build/macos/bin`. You can then transfer this to your Mac and run it as normal.

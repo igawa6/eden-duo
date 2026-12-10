@@ -47,10 +47,10 @@
     },
     "discord-rpc": {
         "find_args": "MODULE",
-        "hash": "8d680b3a16d6f6bf292ad823cf8635595ff986f2a49f758e3009f505b540a9d75194a8cf44cddea75736a8c3e3b5160166e716a0939ce3f18cc463cf648753fe",
+        "hash": "7efa4068ba89cce86db8dabea76e05dce53d1ad03925351f492b0cef79dd9d7229917dfed47e42c966805be108c6a5caaa6347f3e4f81d39caa92c108fc3d02c",
         "package": "DiscordRPC",
         "repo": "eden-emulator/discord-rpc",
-        "version": "76616d8675"
+        "version": "2f5ef314a8"
     },
     "enet": {
         "find_args": "MODULE",
@@ -89,12 +89,6 @@
         "min_version": "8",
         "repo": "fmtlib/fmt",
         "version": "12.1.0"
-    },
-    "frozen": {
-        "hash": "b8dfe741c82bc178dfc9749d4ab5a130cee718d9ee7b71d9b547cf5f7f23027ed0152ad250012a8546399fcc1e12187efc68d89d6731256c4d2df7d04eef8d5c",
-        "package": "frozen",
-        "repo": "serge-sans-paille/frozen",
-        "version": "61dce5ae18"
     },
     "gamemode": {
         "find_args": "MODULE",
@@ -155,6 +149,12 @@
         "repo": "lz4/lz4",
         "source_subdir": "build/cmake",
         "version": "v1.11.0"
+    },
+    "macos-llvm-rt": {
+        "artifact": "libclang_rt.osx.a.tar.zst",
+        "hash": "3b7e735ba7d1a4810e073a68da3b26e5a2621baebdca4e6498359ac74f667ce8bd396a0cfa6e1b6f4f289737d3a74fe540e06cf4b4f3888aba0305f79fbfde78",
+        "repo": "eden-emulator/macos-llvm-rt",
+        "version": "23.1.6"
     },
     "moltenvk": {
         "artifact": "MoltenVK-macOS.tar",

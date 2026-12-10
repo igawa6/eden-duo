@@ -18,7 +18,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # force cmdlines to use rsp files to avoid 8191 char limit on winblows
-if (CMAKE_GENERATOR MATCHES "Ninja" AND WIN32)
+if(CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_HOST_WIN32)
     set(CMAKE_NINJA_FORCE_RESPONSE_FILE ON)
 endif()
 
@@ -435,6 +435,10 @@ if (Boost_ADDED)
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-conversion>
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-implicit-fallthrough>)
     endif()
+
+    if (NOT CXX_CL)
+        target_compile_options(boost_process PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
+    endif()
 endif()
 
 # lz4
@@ -450,6 +454,10 @@ AddJsonPackage(zstd)
 if (zstd_ADDED)
     add_library(zstd::zstd ALIAS libzstd_static)
     add_library(zstd::libzstd ALIAS libzstd_static)
+
+    if (NOT CXX_CL)
+        target_compile_options(libzstd_static PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
+    endif()
 endif()
 
 if (NOT YUZU_STATIC_ROOM)
@@ -468,6 +476,10 @@ if (NOT YUZU_STATIC_ROOM)
             target_compile_options(opus PRIVATE
                 $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-implicit-function-declaration>
             )
+        endif()
+
+        if (NOT CXX_CL)
+            target_compile_options(opus PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
         endif()
     endif()
 
@@ -551,7 +563,6 @@ if (NOT YUZU_STATIC_ROOM)
     find_package(SimpleIni)
     find_package(sirit)
     find_package(gamemode)
-    find_package(frozen)
 
     if (ARCHITECTURE_riscv64)
         find_package(biscuit)
@@ -643,7 +654,6 @@ if (ENABLE_QT)
             if(TARGET Qt6::${exe})
                 message(STATUS "Target: ${exe}")
                 get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
-                message(STATUS "  Before: ${${exe}_path}")
 
                 set(libexec_path "${QT_HOST_PATH}/libexec/${exe}")
                 set(bin_path "${QT_HOST_PATH}/libexec/${exe}")
@@ -666,7 +676,7 @@ if (ENABLE_QT)
                 endif()
 
                 get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
-                message(STATUS "  After: ${${exe}_path}")
+                message(STATUS "  Path: ${${exe}_path}")
             endif()
         endforeach()
     endif()
@@ -730,6 +740,19 @@ if (MSVC AND CXX_CLANG)
         IMPORTED_LOCATION "${LIB_PATH}")
 
     link_libraries(llvm-mingw-runtime)
+endif()
+
+# Adjustments for macOS cross-comp
+if (APPLE AND CMAKE_CROSSCOMPILING)
+    AddJsonPackage(macos-llvm-rt)
+    set(LIB_PATH "${macos-llvm-rt_SOURCE_DIR}/libclang_rt.osx.a")
+
+    add_library(macos-llvm-rt STATIC IMPORTED)
+    set_target_properties(macos-llvm-rt PROPERTIES
+        IMPORTED_LOCATION "${LIB_PATH}")
+
+    link_libraries(macos-llvm-rt)
+
 endif()
 
 add_subdirectory(src)

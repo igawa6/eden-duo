@@ -100,9 +100,6 @@ endif()
 # Vulkan stuff
 AddDependentPackages(vulkan-headers vulkan-utility-libraries)
 
-# frozen
-AddJsonPackage(frozen)
-
 # DiscordRPC
 if (USE_DISCORD_PRESENCE)
     if (ARCHITECTURE_arm64)
@@ -114,6 +111,10 @@ if (USE_DISCORD_PRESENCE)
     if (DiscordRPC_ADDED)
         target_include_directories(discord-rpc INTERFACE ${DiscordRPC_SOURCE_DIR}/include)
         add_library(DiscordRPC::discord-rpc ALIAS discord-rpc)
+
+        if (NOT CXX_CL)
+            target_compile_options(discord-rpc PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
+        endif()
     endif()
 endif()
 
@@ -142,6 +143,10 @@ if(ENABLE_CUBEB)
                 /wd4456
                 /wd4458
             )
+        endif()
+
+        if (NOT CXX_CL)
+            target_compile_options(cubeb PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
         endif()
     endif()
 
@@ -316,6 +321,11 @@ endif()
 
 if (ANDROID AND ARCHITECTURE_arm64)
     AddJsonPackage(libadrenotools)
+
+    # internal adrenotools targets
+    foreach(target gsl_alloc_hook file_redirect_hook main_hook hook_impl adrenotools linkernsbypass)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-w>)
+    endforeach()
 endif()
 
 AddJsonPackage(gamemode)
