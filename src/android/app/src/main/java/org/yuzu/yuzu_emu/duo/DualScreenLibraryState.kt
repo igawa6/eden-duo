@@ -84,15 +84,17 @@ class DualScreenLibraryState(
                     library.filter { it.programIdHex in supported }.associate { game ->
                         val state = runCatching {
                             val path = game.addonDir
+                            val latest = versions[game.programIdHex]
+                            val lines = DualScreenModStatus.lineVersions(versions, game.programIdHex)
                             if (path.startsWith("content://")) {
                                 // The installer cannot write to a linked folder, so never offer a
                                 // download/update there; an installed current companion still shows.
                                 DualScreenModStatus.evaluate(
                                     DocumentFileAccess.companionPackages(path),
-                                    game.programIdHex, versions[game.programIdHex]
+                                    game.programIdHex, latest, lines
                                 ).takeIf { it == DualScreenModStatus.State.CURRENT }
                                     ?: DualScreenModStatus.State.UNKNOWN
-                            } else DualScreenModStatus.scan(File(path), game.programIdHex, versions[game.programIdHex])
+                            } else DualScreenModStatus.scan(File(path), game.programIdHex, latest, lines)
                         }.getOrDefault(DualScreenModStatus.State.UNKNOWN)
                         game.programIdHex to state
                     }
@@ -129,9 +131,9 @@ class DualScreenLibraryState(
             }
             try {
                 val releases = withContext(Dispatchers.IO) { DualScreenModRepository.fetchAll() }
-                val latest = releases.groupBy { DualScreenModRepository.titleIdForAsset(it.assetName) }
-                    .filterKeys { it != null }.mapValues { it.value.first() }
-                val fetched = latest.keys.filterNotNull().toSet()
+                val fetched = releases.mapNotNull {
+                    DualScreenModRepository.titleIdForAsset(it.assetName)
+                }.toSet()
                 // GitHub's unauthenticated release list sometimes answers 200 with an empty
                 // page; taking that as "no companions" cleared every badge and the "not in
                 // your library" section, so an empty answer keeps the last catalog.
@@ -147,9 +149,8 @@ class DualScreenLibraryState(
                     "[DualScreen] catalog: ${releases.size} releases, ${fetched.size} titles " +
                         "online, ${ids.size} with the bundled list"
                 )
-                latestVersions = latest.entries.mapNotNull { (id, release) ->
-                    DualScreenModStatus.releaseVersion(release)?.let { id!! to it }
-                }.toMap()
+                // Per title and per package line: two packages for one game are separate lines.
+                latestVersions = DualScreenModStatus.latestVersions(releases)
                 preferences.edit().putStringSet(DUAL_SCREEN_TITLE_IDS, ids)
                     .putString("DualScreenVersions", Json.encodeToString(latestVersions)).apply()
                 _dualScreenTitleIds.value = ids

@@ -317,7 +317,11 @@ class DualScreenAddonsSection(
             ContentTypeSelectionDialogFragment.REQUEST_FETCH_DUAL_SCREEN_MOD,
             owner
         ) { _, _ ->
-            DualScreenModFetcherDialogFragment.newInstance(game().programIdHex, game().title)
+            DualScreenModFetcherDialogFragment.newInstance(
+                game().programIdHex,
+                game().title,
+                game().addonDir
+            )
                 .show(fragment.parentFragmentManager, DualScreenModFetcherDialogFragment.TAG)
         }
         fragment.parentFragmentManager.setFragmentResultListener(

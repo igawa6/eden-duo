@@ -34,6 +34,8 @@ import org.yuzu.yuzu_emu.R
 import org.yuzu.yuzu_emu.databinding.DialogDualScreenModFetcherBinding
 import org.yuzu.yuzu_emu.model.DualScreenModRelease
 import org.yuzu.yuzu_emu.utils.DualScreenModRepository
+import org.yuzu.yuzu_emu.utils.DualScreenModStatus
+import java.io.File
 
 class DualScreenModFetcherDialogFragment : DialogFragment() {
     private var _binding: DialogDualScreenModFetcherBinding? = null
@@ -98,9 +100,19 @@ class DualScreenModFetcherDialogFragment : DialogFragment() {
         alert.getButton(Dialog.BUTTON_NEUTRAL).isEnabled = false
         fetchJob = lifecycleScope.launch {
             try {
-                val releases = withContext(Dispatchers.IO) {
-                    DualScreenModRepository.fetch(requireArguments().getString(TITLE_ID).orEmpty())
+                val addonDir = requireArguments().getString(ADDON_DIR).orEmpty()
+                val (releases, installedLines) = withContext(Dispatchers.IO) {
+                    DualScreenModRepository.fetch(requireArguments().getString(TITLE_ID).orEmpty()) to
+                        runCatching {
+                            if (addonDir.isEmpty() || addonDir.startsWith("content://")) emptySet()
+                            else DualScreenModStatus.installedLines(File(addonDir))
+                        }.getOrDefault(emptySet())
                 }
+                // Two packages for one game are separate lines: each line's newest release is
+                // its "latest", and the installed package's line is offered first.
+                val lines = releases.map { DualScreenModStatus.releaseLine(it) }
+                val seenLines = mutableSetOf<String?>()
+                val newestOfLine = lines.map { seenLines.add(it) }
                 binding.status.isVisible = releases.isEmpty()
                 binding.status.setText(R.string.dual_screen_mod_fetch_empty)
                 binding.showReleaseNotes.isVisible = releases.isNotEmpty()
@@ -116,7 +128,7 @@ class DualScreenModFetcherDialogFragment : DialogFragment() {
                             release.tag,
                             release.publishedAt.take(10)
                         )
-                        text = if (index == 0) latestReleaseLabel(label, this) else label
+                        text = if (newestOfLine[index]) latestReleaseLabel(label, this) else label
                         setOnCheckedChangeListener { _, checked ->
                             if (checked) {
                                 selected = release
@@ -150,7 +162,8 @@ class DualScreenModFetcherDialogFragment : DialogFragment() {
                     )
                 }
                 val selectedIndex = releases.indexOfFirst { it.downloadUrl == selectedUrl }
-                    .coerceAtLeast(0)
+                    .takeIf { it >= 0 }
+                    ?: lines.indexOfFirst { it != null && it in installedLines }.coerceAtLeast(0)
                 if (releases.isNotEmpty()) {
                     binding.releases.check(binding.releases.getChildAt(selectedIndex).id)
                 }
@@ -214,12 +227,17 @@ class DualScreenModFetcherDialogFragment : DialogFragment() {
         const val RELEASE = "Release"
         private const val TITLE_ID = "TitleId"
         private const val GAME_TITLE = "GameTitle"
+        private const val ADDON_DIR = "AddonDir"
         private const val SELECTED_URL = "SelectedUrl"
         private const val SHOW_RELEASE_NOTES = "ShowReleaseNotes"
 
-        fun newInstance(titleId: String, gameTitle: String) =
+        fun newInstance(titleId: String, gameTitle: String, addonDir: String = "") =
             DualScreenModFetcherDialogFragment().apply {
-                arguments = bundleOf(TITLE_ID to titleId, GAME_TITLE to gameTitle)
+                arguments = bundleOf(
+                    TITLE_ID to titleId,
+                    GAME_TITLE to gameTitle,
+                    ADDON_DIR to addonDir
+                )
             }
     }
 }

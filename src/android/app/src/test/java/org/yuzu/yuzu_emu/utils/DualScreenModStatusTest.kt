@@ -130,4 +130,119 @@ class DualScreenModStatusTest {
         packageFile.writeBytes(ByteArray(1048577))
         assertEquals(State.UNKNOWN, DualScreenModStatus.scan(root, title, "2.0.0"))
     }
+
+    // Two packages for one game: the TotK companion and the separate Purah Pad package.
+    private val totk = "0100F2C0115B6000"
+    private val totkName = "Tears of the Kingdom companion"
+    private val purahPadName = "Tears of the Kingdom Purah Pad"
+
+    private fun totkPackage(version: String, name: String?) =
+        """{"title_id":"$totk","type":"dual-screen-mod","version":"$version"""" +
+            (name?.let { ""","name":"$it"""" } ?: "") + "}"
+
+    private fun totkReleases(vararg assets: String) = assets.mapIndexed { index, asset ->
+        release(asset).copy(publishedAt = "2026-12-${10 - index}T00:00:00Z")
+    }
+
+    @Test
+    fun releasesAreGroupedIntoPackageLinesByAssetName() {
+        val versions = DualScreenModStatus.latestVersions(
+            totkReleases(
+                "$totk-TearsOfTheKingdomPurahPad-1.0.0-sickops.2.dsmod.zip",
+                "$totk-TearsOfTheKingdom-1.0.0.dsmod.zip",
+                "$totk-TearsOfTheKingdomPurahPad-1.0.0-sickops.dsmod.zip"
+            )
+        )
+        assertEquals(
+            mapOf(
+                totk to "1.0.0-sickops.2",
+                "$totk/tearsofthekingdompurahpad" to "1.0.0-sickops.2",
+                "$totk/tearsofthekingdom" to "1.0.0"
+            ),
+            versions
+        )
+        assertEquals(
+            mapOf("tearsofthekingdompurahpad" to "1.0.0-sickops.2", "tearsofthekingdom" to "1.0.0"),
+            DualScreenModStatus.lineVersions(versions, totk)
+        )
+        // The original single-package name has no line.
+        assertNull(DualScreenModStatus.releaseLine(release("$totk.dsmod.zip")))
+    }
+
+    @Test
+    fun installedPackagesBelongToTheirLineByFolderOrPackageName() {
+        assertEquals(
+            listOf("tearsofthekingdom", "tearsofthekingdomcompanion"),
+            DualScreenModStatus.installedLines("TearsOfTheKingdom-1.0.0", totkName)
+        )
+        // The installer names a pre-release package after package.json ("TearsoftheKingdom...").
+        assertEquals(
+            listOf("tearsofthekingdompurahpad"),
+            DualScreenModStatus.installedLines("TearsoftheKingdomPurahPad-1.0.0-sickops.2", purahPadName)
+        )
+        assertEquals(emptyList<String>(), DualScreenModStatus.installedLines("DualScreen-$totk", null))
+    }
+
+    @Test
+    fun anotherPackageForTheSameGameIsNeverAnUpdate() {
+        val lines = mapOf("tearsofthekingdom" to "1.0.0", "tearsofthekingdompurahpad" to "1.1.0")
+        val companion = DualScreenModStatus.Installed("TearsOfTheKingdom-1.0.0", totkPackage("1.0.0", totkName))
+        assertEquals(State.CURRENT, DualScreenModStatus.evaluateInstalled(listOf(companion), totk, "1.1.0", lines))
+        // Purah Pad 1.0.0-sickops.2 sorts below the companion's 1.0.0 but is its own line.
+        val purahPad = DualScreenModStatus.Installed(
+            "TearsoftheKingdomPurahPad-1.0.0-sickops.2",
+            totkPackage("1.0.0-sickops.2", purahPadName)
+        )
+        val purahLines = mapOf("tearsofthekingdom" to "1.0.0", "tearsofthekingdompurahpad" to "1.0.0-sickops.2")
+        assertEquals(State.CURRENT, DualScreenModStatus.evaluateInstalled(listOf(purahPad), totk, "1.0.0", purahLines))
+        // Found by package.json name when the folder was renamed by hand.
+        assertEquals(
+            State.CURRENT,
+            DualScreenModStatus.evaluateInstalled(
+                listOf(purahPad.copy(folder = "purah")), totk, "1.0.0", purahLines
+            )
+        )
+    }
+
+    @Test
+    fun aNewerReleaseOfTheSamePackageIsAnUpdate() {
+        val companion = DualScreenModStatus.Installed("TearsOfTheKingdom-1.0.0", totkPackage("1.0.0", totkName))
+        val lines = mapOf("tearsofthekingdom" to "1.0.1", "tearsofthekingdompurahpad" to "1.0.0-sickops.2")
+        assertEquals(State.UPDATE_AVAILABLE, DualScreenModStatus.evaluateInstalled(listOf(companion), totk, "1.0.0-sickops.2", lines))
+        val purahPad = DualScreenModStatus.Installed(
+            "TearsoftheKingdomPurahPad-1.0.0-sickops",
+            totkPackage("1.0.0-sickops", purahPadName)
+        )
+        assertEquals(State.UPDATE_AVAILABLE, DualScreenModStatus.evaluateInstalled(listOf(purahPad), totk, "1.0.1", lines))
+    }
+
+    @Test
+    fun aPackageWithoutAKnownLineKeepsTheTitleWideComparison() {
+        val lines = mapOf("tearsofthekingdom" to "1.0.0", "tearsofthekingdompurahpad" to "1.1.0")
+        // Legacy folder, no package name: compared with the title's newest release as before.
+        val legacy = DualScreenModStatus.Installed("DualScreen-$totk", totkPackage("1.0.0", null))
+        assertEquals(State.UPDATE_AVAILABLE, DualScreenModStatus.evaluateInstalled(listOf(legacy), totk, "1.1.0", lines))
+        assertEquals(State.CURRENT, DualScreenModStatus.evaluateInstalled(listOf(legacy), totk, "1.0.0", lines))
+        // No line data cached yet (a version map saved by an older build).
+        val companion = DualScreenModStatus.Installed("TearsOfTheKingdom-1.0.0", totkPackage("1.0.0", totkName))
+        assertEquals(State.UPDATE_AVAILABLE, DualScreenModStatus.evaluateInstalled(listOf(companion), totk, "1.1.0"))
+        // A line with an unreadable version keeps the state unknown rather than guessing.
+        assertEquals(
+            State.UNKNOWN,
+            DualScreenModStatus.evaluateInstalled(listOf(companion), totk, "1.1.0", mapOf("tearsofthekingdom" to "nightly"))
+        )
+    }
+
+    @Test
+    fun scansReadTheInstalledFolderNameForTheLine() {
+        val root = temporaryFolder.newFolder("totk")
+        val folder = File(root, "TearsOfTheKingdom-1.0.0")
+        File(folder, "dualscreen").mkdirs()
+        File(folder, "dualscreen/manifest.json").writeText("{}")
+        File(folder, "package.json").writeText(totkPackage("1.0.0", totkName))
+        val lines = mapOf("tearsofthekingdom" to "1.0.0", "tearsofthekingdompurahpad" to "1.1.0")
+        assertEquals(State.CURRENT, DualScreenModStatus.scan(root, totk, "1.1.0", lines))
+        assertEquals(State.UPDATE_AVAILABLE, DualScreenModStatus.scan(root, totk, "1.1.0", lines + ("tearsofthekingdom" to "1.0.1")))
+        assertEquals(setOf("tearsofthekingdom", "tearsofthekingdomcompanion"), DualScreenModStatus.installedLines(root))
+    }
 }
