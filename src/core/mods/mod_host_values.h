@@ -89,6 +89,8 @@ inline constexpr const char* PaneW = "@screen.pane_w";
 inline constexpr const char* PaneH = "@screen.pane_h";
 inline constexpr const char* Orientation = "@screen.orientation";
 inline constexpr const char* Mode = "@screen.mode";
+/// Runtime 26: 1 while the manifest's alternate canvas is the committed (debounced) one, else 0.
+inline constexpr const char* CanvasAlt = "@screen.canvas_alt";
 } // namespace HostKeys
 
 /// "57,1" -> 57 %, charging; "57" -> 57 %, not charging; "none" or a negative percentage -> no
@@ -124,6 +126,17 @@ public:
     /// view borrows this object's own member, like every other get_text answer in this runtime:
     /// valid only for the synchronous call that asked for it.
     [[nodiscard]] std::optional<std::string_view> GetText(std::string_view name) const;
+
+    /// Runtime 26: the committed canvas choice (ModRuntime::SelectCanvas via
+    /// StepCanvasSelection), not sampled from the pane -- so "@screen.canvas_alt" always matches
+    /// the rects on screen, debounce included. Always answered (0 until an alternate commits),
+    /// with or without a screen source.
+    void SetCanvasAlt(bool alt) {
+        canvas_alt = alt;
+    }
+    [[nodiscard]] bool CanvasAlt() const {
+        return canvas_alt;
+    }
 
     /// Whether Update ever ran.
     [[nodiscard]] bool Sampled() const {
@@ -165,6 +178,8 @@ private:
     u32 screen_h{0};
     std::string orientation_text; ///< "landscape" / "portrait"
     std::string mode_text;        ///< "physical" / "simulated"
+    /// Runtime 26.
+    bool canvas_alt{false};
 };
 
 /// Whether `name` is a runtime 21 / 25 key ("@device.", "@perf." or "@screen."): published from

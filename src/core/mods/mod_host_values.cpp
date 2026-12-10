@@ -190,6 +190,7 @@ void HostValues::Publish(StateSnapshot& snapshot) const {
         snapshot.texts[HostKeys::Orientation] = orientation_text;
         snapshot.texts[HostKeys::Mode] = mode_text;
     }
+    snapshot.ints[HostKeys::CanvasAlt] = canvas_alt ? 1 : 0; // runtime 26: runtime state, always
 }
 
 std::optional<s64> HostValues::GetI64(std::string_view name) const {
@@ -227,6 +228,9 @@ std::optional<s64> HostValues::GetI64(std::string_view name) const {
         if (name == HostKeys::PaneH) {
             return static_cast<s64>(screen_h);
         }
+    }
+    if (name == HostKeys::CanvasAlt) {
+        return canvas_alt ? 1 : 0;
     }
     return std::nullopt;
 }

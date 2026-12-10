@@ -40,6 +40,7 @@
 #include "common/dsmod_dev_tools.h"
 #include "common/logging.h"
 #include "common/thread.h"
+#include "common/uint128.h"
 #include "core/core.h"
 #include "core/mods/mod_font_pages.h"
 #include "core/mods/mod_runtime.h"
@@ -703,6 +704,35 @@ std::array<s32, 4> ModRuntime::RepeatElementsRect(const StateSnapshot& s, u32 cw
 // debounce and the widget rect/rect_alt swap live on ModRuntime, called from PublishUi just below
 // where target_w/target_h were computed directly before runtime 25.
 
+namespace {
+/// a * b > c * d for u64 factors, exact (128-bit products).
+bool ProductGreater(u64 a, u64 b, u64 c, u64 d) noexcept {
+    const u128 lhs = Common::Multiply64Into128(a, b);
+    const u128 rhs = Common::Multiply64Into128(c, d);
+    return lhs[1] != rhs[1] ? lhs[1] > rhs[1] : lhs[0] > rhs[0];
+}
+
+/// Runtime 26 "wide": pane strictly wider than the default canvas, and its aspect above the
+/// geometric mean of the default and alternate aspects:
+///   pw*dh > ph*dw  &&  pw*pw*dh*ah > ph*ph*dw*aw   (strict: ties keep the default)
+/// A pane taller than wide (or square) never qualifies, whatever the canvases say.
+bool WideEligible(u32 pw, u32 ph, u32 dw, u32 dh, u32 aw, u32 ah) noexcept {
+    if (ph >= pw) {
+        return false;
+    }
+    if (static_cast<u64>(pw) * dh <= static_cast<u64>(ph) * dw) {
+        return false;
+    }
+    return ProductGreater(static_cast<u64>(pw) * pw, static_cast<u64>(dh) * ah,
+                          static_cast<u64>(ph) * ph, static_cast<u64>(dw) * aw);
+}
+} // namespace
+
+bool WideCanvasValid(u32 canvas_w, u32 canvas_h, u32 alt_w, u32 alt_h) noexcept {
+    return canvas_w != 0 && canvas_h != 0 && alt_w != 0 && alt_h != 0 &&
+           static_cast<u64>(alt_w) * canvas_h > static_cast<u64>(alt_h) * canvas_w;
+}
+
 CanvasChoice SelectCanvasAspect(u32 panel_w, u32 panel_h, u32 canvas_w, u32 canvas_h, u32 alt_w,
                                 u32 alt_h, CanvasAltWhen when) noexcept {
     const u32 default_w = canvas_w != 0 ? canvas_w : panel_w;
@@ -710,44 +740,72 @@ CanvasChoice SelectCanvasAspect(u32 panel_w, u32 panel_h, u32 canvas_w, u32 canv
     if (alt_w == 0 || alt_h == 0 || panel_w == 0 || panel_h == 0) {
         return {default_w, default_h, false};
     }
-    const bool eligible =
-        when == CanvasAltWhen::Portrait
-            ? panel_h > panel_w
-            // Pane aspect (h/w) wider-than-tall comparison, cross-multiplied like FitCompanion's
-            // frame_cross/canvas_cross: true when the pane is narrower (relatively taller) than
-            // the default canvas's own shape.
-            : static_cast<u64>(panel_h) * default_w > static_cast<u64>(panel_w) * default_h;
+    bool eligible = false;
+    switch (when) {
+    case CanvasAltWhen::Portrait:
+        eligible = panel_h > panel_w;
+        break;
+    case CanvasAltWhen::Narrow:
+        // Pane aspect (h/w) wider-than-tall comparison, cross-multiplied like FitCompanion's
+        // frame_cross/canvas_cross: true when the pane is narrower (relatively taller) than
+        // the default canvas's own shape.
+        eligible = static_cast<u64>(panel_h) * default_w > static_cast<u64>(panel_w) * default_h;
+        break;
+    case CanvasAltWhen::Wide:
+        // A pane-sized default (canvas_w/h 0) has the pane's own aspect: never strictly wider.
+        eligible = WideEligible(panel_w, panel_h, default_w, default_h, alt_w, alt_h);
+        break;
+    }
     return eligible ? CanvasChoice{alt_w, alt_h, true} : CanvasChoice{default_w, default_h, false};
 }
 
-CanvasChoice ModRuntime::SelectCanvas(u32 panel_w, u32 panel_h) {
+bool CanvasAltSwitch::Step(bool raw_alt, bool pane_known, std::chrono::steady_clock::time_point now,
+                           std::chrono::milliseconds debounce) noexcept {
+    // The first known pane (nothing pending yet): no layout is on screen to protect from a resize
+    // in flight, so its choice commits at once -- debouncing it drew the default canvas for one
+    // debounce period first (a portrait pane flashed the landscape layout).
+    const bool first = pending_since == std::chrono::steady_clock::time_point{} && pane_known;
+    if (raw_alt != pending || first) {
+        pending = raw_alt;
+        pending_since = now;
+    }
+    if (pending != active && (first || now - pending_since >= debounce)) {
+        active = pending;
+        return true;
+    }
+    return false;
+}
+
+CanvasStep StepCanvasSelection(const Manifest& manifest, CanvasAltSwitch& state, HostValues& host,
+                               u32 panel_w, u32 panel_h, std::chrono::steady_clock::time_point now,
+                               std::chrono::milliseconds debounce) {
+    const u32 default_w = manifest.canvas_w != 0 ? manifest.canvas_w : panel_w;
+    const u32 default_h = manifest.canvas_h != 0 ? manifest.canvas_h : panel_h;
     if (!manifest.HasCanvasAlt()) {
-        // No canvas_alt declared: always the default canvas, byte-identical to runtime <= 24.
-        return {manifest.canvas_w != 0 ? manifest.canvas_w : panel_w,
-                manifest.canvas_h != 0 ? manifest.canvas_h : panel_h, false};
+        // No alternate declared: always the default canvas, byte-identical to runtime <= 24.
+        host.SetCanvasAlt(false);
+        return {{default_w, default_h, false}, false};
     }
     const CanvasChoice raw =
         SelectCanvasAspect(panel_w, panel_h, manifest.canvas_w, manifest.canvas_h,
                            manifest.canvas_alt_w, manifest.canvas_alt_h, manifest.canvas_alt_when);
-    const auto now = std::chrono::steady_clock::now();
-    // The first known pane (nothing pending yet): no layout is on screen to protect from a resize
-    // in flight, so its choice commits at once -- debouncing it drew the default canvas for one
-    // debounce period first (a portrait pane flashed the landscape layout).
-    const bool first = canvas_alt_pending_since == std::chrono::steady_clock::time_point{} &&
-                       panel_w != 0 && panel_h != 0;
-    if (raw.alt != canvas_alt_pending || first) {
-        canvas_alt_pending = raw.alt;
-        canvas_alt_pending_since = now;
+    const bool edge = state.Step(raw.alt, panel_w != 0 && panel_h != 0, now, debounce);
+    // Runtime 26 "@screen.canvas_alt": the COMMITTED choice, stored before the caller swaps the
+    // rects and redraws, so a gate on it and the rects it gates always agree.
+    host.SetCanvasAlt(state.active);
+    return {state.active ? CanvasChoice{manifest.canvas_alt_w, manifest.canvas_alt_h, true}
+                         : CanvasChoice{default_w, default_h, false},
+            edge};
+}
+
+CanvasChoice ModRuntime::SelectCanvas(u32 panel_w, u32 panel_h) {
+    const CanvasStep step =
+        StepCanvasSelection(manifest, canvas_alt_switch, host_values, panel_w, panel_h,
+                            std::chrono::steady_clock::now(), CanvasAltDebounce);
+    if (step.committed_edge) {
+        ApplyCanvasVariant(step.choice.alt);
     }
-    if (canvas_alt_pending != canvas_alt_active &&
-        (first || now - canvas_alt_pending_since >= CanvasAltDebounce)) {
-        canvas_alt_active = canvas_alt_pending;
-        ApplyCanvasVariant(canvas_alt_active);
-    }
-    return canvas_alt_active
-               ? CanvasChoice{manifest.canvas_alt_w, manifest.canvas_alt_h, true}
-               : CanvasChoice{manifest.canvas_w != 0 ? manifest.canvas_w : panel_w,
-                              manifest.canvas_h != 0 ? manifest.canvas_h : panel_h, false};
+    return step.choice;
 }
 
 void ModRuntime::ApplyCanvasVariant(bool alt) {
@@ -833,7 +891,7 @@ void ModRuntime::ApplyCanvasVariant(bool alt) {
     LOG_INFO(Core, "DSMod: canvas_alt {}", alt ? "on" : "off");
 }
 
-void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
+void ModRuntime::PublishUi(StateSnapshot& snapshot) {
     PumpNxAssets(snapshot); // land decoded game art, drive composites (never blocks)
     if (font_pages != nullptr && font_pages->TakeLanded()) {
         // Runtime 17: a font page landed -- text on it drew blank until now: repaint all, as for
@@ -917,6 +975,11 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
     // (ApplyCanvasVariant), so nothing past this point needs to know about it. A manifest
     // without canvas_alt gets exactly the old ternary back (SelectCanvas's early-out).
     const CanvasChoice canvas_choice = SelectCanvas(panel_w, panel_h);
+    if (manifest.uses_host_keys) {
+        // Runtime 26: this tick's snapshot was published before the choice above committed; the
+        // page drawn below must see the same "@screen.canvas_alt" as the rects it now has.
+        snapshot.ints[HostKeys::CanvasAlt] = canvas_choice.alt ? 1 : 0;
+    }
     const u32 target_w = canvas_choice.w;
     const u32 target_h = canvas_choice.h;
     if (target_w == 0 || target_h == 0 || manifest.pages.empty()) {
@@ -1221,7 +1284,7 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
                 spare_snapshot.reset();
             }
         }
-        job.snapshot = snapshot; // a copy: `snapshot` is a const ref this function does not own
+        job.snapshot = snapshot; // a copy: `snapshot` is the tick's, which this function does not own
         job.extras = render_extras;
         if (dl != nullptr) {
             job.extras.maps.clear(); // the GPU path is never narrowed

@@ -217,7 +217,16 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-inline constexpr u32 DualScreenRuntimeVersion = 25;
+///   26     Wide alternate canvas: manifest "canvas_wide": {"w","h"} fills the one alternate
+///          slot (CanvasAltWhen::Wide; "canvas_alt" wins if both are given, and "canvas_alt"
+///          "when": "wide" is read as an alias). The runtime switches to it only when the pane is
+///          strictly wider than the default canvas and its aspect is above the geometric mean of
+///          the two canvas aspects (SelectCanvasAspect); ties, square, portrait and zero panes
+///          keep the default. Runtime 25 ignores the key, so such a package stays on its default
+///          canvas there. Host value "@screen.canvas_alt" (0/1) is the committed (debounced)
+///          choice, set in the same tick as the rect swap and readable through get_i64. The
+///          built-in "@settings" page is laid out on the alternate canvas too (rect_alt).
+inline constexpr u32 DualScreenRuntimeVersion = 26;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
@@ -277,9 +286,43 @@ struct CanvasChoice {
 /// DEFAULT canvas's own -- a superset of Portrait that also catches a moderately narrow but
 /// still landscape pane (a Simulated side-by-side companion column,
 /// administration/simulated-dual-screen-20261111/RESEARCH.md S4.5 C2).
+/// "Wide" (runtime 26) picks it only when the pane is strictly wider than the default canvas AND
+/// its aspect is above the geometric mean of the default and alternate aspects (equal scale loss
+/// either way); ties go to the default, and a square or portrait pane never picks it. Exact
+/// integer math for any u32 input.
 [[nodiscard]] CanvasChoice SelectCanvasAspect(u32 panel_w, u32 panel_h, u32 canvas_w, u32 canvas_h,
                                               u32 alt_w, u32 alt_h,
                                               CanvasAltWhen when) noexcept;
+
+/// Runtime 26: whether a "canvas_wide" alternate is usable -- non-zero sizes on both canvases
+/// and an alternate aspect strictly wider than the default's (manifest parse, mod_manifest.cpp).
+[[nodiscard]] bool WideCanvasValid(u32 canvas_w, u32 canvas_h, u32 alt_w, u32 alt_h) noexcept;
+
+/// The debounced canvas choice (runtime 25 logic, a separate type since runtime 26 so tests can
+/// step it with their own clock). `active` is what the last commit chose; `pending` / `_since`
+/// track a raw per-tick read that has not held steady for the debounce yet. The first known pane
+/// (nothing pending yet) commits at once.
+struct CanvasAltSwitch {
+    bool active{false};
+    bool pending{false};
+    std::chrono::steady_clock::time_point pending_since{};
+    /// Feeds this tick's raw choice. True when `active` just changed (a committed edge).
+    bool Step(bool raw_alt, bool pane_known, std::chrono::steady_clock::time_point now,
+              std::chrono::milliseconds debounce) noexcept;
+};
+
+/// One ModRuntime::SelectCanvas step without the widget swap: debounces the raw
+/// SelectCanvasAspect choice for this pane through `state` and stores the committed choice in
+/// `host` ("@screen.canvas_alt") before returning, so the host value and the active canvas never
+/// disagree. `committed_edge` tells the caller to swap rect/rect_alt (ApplyCanvasVariant).
+struct CanvasStep {
+    CanvasChoice choice;
+    bool committed_edge{false};
+};
+[[nodiscard]] CanvasStep StepCanvasSelection(const Manifest& manifest, CanvasAltSwitch& state,
+                                             HostValues& host, u32 panel_w, u32 panel_h,
+                                             std::chrono::steady_clock::time_point now,
+                                             std::chrono::milliseconds debounce);
 
 /// Nintendo asset references and composite images (mod_nx_runtime.cpp): caches, the decode
 /// worker and its queues. Kept out of this header; always allocated with the runtime.
@@ -1481,16 +1524,14 @@ private:
     HostValues host_values;
     bool host_values_wanted{false};
     /// Runtime 25 canvas_alt: the debounced choice between the manifest's canvas and its
-    /// optional alternate (SelectCanvasAspect above, mod_redraw.cpp). `canvas_alt_active` is
-    /// what the last commit chose; `canvas_alt_pending` / `_since` track a raw per-tick read
+    /// optional alternate (SelectCanvasAspect above, mod_redraw.cpp). `canvas_alt_switch.active` is
+    /// what the last commit chose; its `pending` / `pending_since` track a raw per-tick read
     /// that has not held steady for CanvasAltDebounce yet, so an in-flight host resize (the
     /// Android layout's own ~150 ms debounce, RESEARCH.md R3) switches the canvas at most once
     /// rather than once per tick. Reset on every (re)load (ReloadManifest, mod_manifest.cpp): a
     /// freshly parsed manifest's widgets are the authored default, not whatever the old one
     /// last swapped to.
-    bool canvas_alt_active{false};
-    bool canvas_alt_pending{false};
-    std::chrono::steady_clock::time_point canvas_alt_pending_since{};
+    CanvasAltSwitch canvas_alt_switch;
     static constexpr std::chrono::milliseconds CanvasAltDebounce{150};
     /// This tick's canvas: the manifest's default, or canvas_alt once the debounced choice has
     /// committed to it. Commits are applied immediately (ApplyCanvasVariant), so by the time
@@ -1501,8 +1542,8 @@ private:
     /// direction). Module state, current_page and everything else about the package are
     /// untouched -- only widget and scroll-region geometry moves.
     void ApplyCanvasVariant(bool alt); // mod_redraw.cpp
-    void UpdateHeldButtons();                      // mod_actions.cpp
-    void PublishUi(const StateSnapshot& snapshot); // mod_redraw.cpp
+    void UpdateHeldButtons();                // mod_actions.cpp
+    void PublishUi(StateSnapshot& snapshot); // mod_redraw.cpp
     /// GPU-composite publish: hand the renderer a quad display list plus up to three source
     /// textures (map area, icon atlas, HUD overlay), each re-uploaded only when it changes.
     /// Appends the HUD quad to `dl`. `hud_canvas` is whichever `Canvas` actually holds

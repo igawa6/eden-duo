@@ -48,8 +48,10 @@ namespace Core::Mods {
 /// mod_redraw.cpp). Portrait: the pane is taller than wide. Narrow: the pane's aspect is already
 /// narrower than the DEFAULT canvas's own -- a superset of Portrait that also catches a
 /// moderately narrow but still landscape pane (a Simulated side-by-side companion column that
-/// stays wider than tall).
-enum class CanvasAltWhen : u8 { Portrait, Narrow };
+/// stays wider than tall). Wide (runtime 26, manifest "canvas_wide"): the pane is wider than the
+/// default canvas and its aspect is past the geometric mean of the two canvas aspects; a pane
+/// taller than wide never picks it.
+enum class CanvasAltWhen : u8 { Portrait, Narrow, Wide };
 
 struct Manifest {
     u32 format{1};
@@ -71,7 +73,8 @@ struct Manifest {
     /// Runtime 25 "canvas_alt": an optional second canvas size the runtime switches to when it
     /// fits the pane better than `canvas_w`/`canvas_h` (SelectCanvasAspect + ModRuntime::
     /// SelectCanvas, mod_redraw.cpp). 0/0 (the default) = no alternate declared: canvas
-    /// selection is exactly as before (Fit letterbox only), byte-identical.
+    /// selection is exactly as before (Fit letterbox only), byte-identical. Runtime 26
+    /// "canvas_wide" fills the same slot with `canvas_alt_when` = Wide (one alternate only).
     u32 canvas_alt_w{0};
     u32 canvas_alt_h{0};
     CanvasAltWhen canvas_alt_when{CanvasAltWhen::Portrait};

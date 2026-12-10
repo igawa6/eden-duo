@@ -1476,19 +1476,52 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
     manifest.canvas_h = json.value("canvas_h", 0u);
     // "canvas_alt" (runtime 25): {"w", "h", "when": "portrait" (default) | "narrow"}. Malformed,
     // not an object, or zero w/h is ignored (logged), leaving canvas selection exactly as before.
+    // Runtime 26 also reads "when": "wide" as an alias of "canvas_wide" below (same checks);
+    // packages should use "canvas_wide", which runtime 25 ignores instead of reading as portrait.
     if (json.contains("canvas_alt")) {
         const auto& ca = json.at("canvas_alt");
         const u32 alt_w = ca.is_object() ? ca.value("w", 0u) : 0u;
         const u32 alt_h = ca.is_object() ? ca.value("h", 0u) : 0u;
         if (ca.is_object() && alt_w != 0 && alt_h != 0) {
-            manifest.canvas_alt_w = alt_w;
-            manifest.canvas_alt_h = alt_h;
-            manifest.canvas_alt_when = ca.value("when", std::string{"portrait"}) == "narrow"
-                                           ? CanvasAltWhen::Narrow
-                                           : CanvasAltWhen::Portrait;
+            const std::string when = ca.value("when", std::string{"portrait"});
+            if (when != "wide") {
+                manifest.canvas_alt_w = alt_w;
+                manifest.canvas_alt_h = alt_h;
+                manifest.canvas_alt_when =
+                    when == "narrow" ? CanvasAltWhen::Narrow : CanvasAltWhen::Portrait;
+            } else if (WideCanvasValid(manifest.canvas_w, manifest.canvas_h, alt_w, alt_h)) {
+                manifest.canvas_alt_w = alt_w;
+                manifest.canvas_alt_h = alt_h;
+                manifest.canvas_alt_when = CanvasAltWhen::Wide;
+            } else {
+                LOG_WARNING(Core, "DSMod: canvas_alt \"wide\" needs a non-zero canvas_w/canvas_h "
+                                  "and an alternate wider in aspect than it; ignored");
+            }
         } else {
             LOG_WARNING(Core,
                         "DSMod: canvas_alt needs an object with non-zero 'w' and 'h'; ignored");
+        }
+    }
+    // "canvas_wide" (runtime 26): {"w", "h"}, an alternate canvas for panes wider than the
+    // default (SelectCanvasAspect's Wide rule). It reuses the one alternate slot, so a package
+    // that also has a canvas_alt keeps that one. Ignored (logged) unless w/h are non-zero, the
+    // default canvas_w/canvas_h are non-zero and the alternate's aspect is strictly wider than
+    // the default's.
+    if (json.contains("canvas_wide")) {
+        const auto& cw = json.at("canvas_wide");
+        const u32 alt_w = cw.is_object() ? cw.value("w", 0u) : 0u;
+        const u32 alt_h = cw.is_object() ? cw.value("h", 0u) : 0u;
+        if (manifest.HasCanvasAlt()) {
+            LOG_WARNING(Core, "DSMod: canvas_wide and canvas_alt both given; only one alternate "
+                              "canvas is supported, keeping canvas_alt");
+        } else if (cw.is_object() &&
+                   WideCanvasValid(manifest.canvas_w, manifest.canvas_h, alt_w, alt_h)) {
+            manifest.canvas_alt_w = alt_w;
+            manifest.canvas_alt_h = alt_h;
+            manifest.canvas_alt_when = CanvasAltWhen::Wide;
+        } else {
+            LOG_WARNING(Core, "DSMod: canvas_wide needs an object with non-zero 'w' and 'h', a "
+                              "non-zero canvas_w/canvas_h and a wider aspect than it; ignored");
         }
     }
     manifest.debug_page = Common::DSMod::DevToolsEnabled && json.value("debug_page", false);
@@ -2941,8 +2974,9 @@ void ModRuntime::ReloadManifest() {
         // Runtime 25: the freshly parsed widgets are the authored default, not whatever the old
         // manifest's canvas_alt last swapped them to -- forget the old debounce state so
         // SelectCanvas re-derives and re-applies it from scratch (mod_redraw.cpp).
-        canvas_alt_active = false;
-        canvas_alt_pending = false;
+        canvas_alt_switch.active = false;
+        canvas_alt_switch.pending = false;
+        host_values.SetCanvasAlt(false); // runtime 26: follows the (now default) widgets
         derived_order_list = nullptr;
         shared_page.reset();
         if (!mj->contains("nav")) {
