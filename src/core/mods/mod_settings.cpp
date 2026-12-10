@@ -95,27 +95,15 @@ std::vector<SettingDef> ParseSettings(const nlohmann::json& list) {
     return out;
 }
 
-void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) {
-    if (settings.empty() || manifest.pages.empty()) {
-        return;
-    }
-    if (std::ranges::any_of(manifest.pages,
-                            [](const Page& p) { return p.id == SettingsPageId; })) {
-        LOG_WARNING(Core, "DSMod: the package has its own \"@settings\" page; not generating one");
-        return;
-    }
-    const s32 w = static_cast<s32>(manifest.canvas_w != 0 ? manifest.canvas_w : SettingsDefaultW);
-    const s32 h = static_cast<s32>(manifest.canvas_h != 0 ? manifest.canvas_h : SettingsDefaultH);
+namespace {
+/// The generated page's widgets laid out on a `w` x `h` canvas (rect only differs by size).
+std::vector<Widget> SettingsWidgets(const std::vector<SettingDef>& settings, s32 w, s32 h) {
     const s32 margin = std::max(16, w / 20);
     const s32 title_h = std::max(64, h / 9);
     const s32 title_scale = std::max(4, h / 90);
     const s32 band_h = std::max(4, h / 180);
     const s32 gap = std::max(8, h / 90);
-
-    Page page;
-    page.id = std::string{SettingsPageId};
-    page.title = "SETTINGS";
-    page.no_auto_leave = true; // a page bind never pulls the player out of their settings
+    std::vector<Widget> widgets;
 
     Widget back;
     back.type = WidgetType::Rect;
@@ -123,7 +111,7 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
     back.rect = {0, 0, w, h};
     back.bg = SettingsBackground;
     back.color = 0;
-    page.widgets.push_back(std::move(back));
+    widgets.push_back(std::move(back));
 
     Widget back_button;
     back_button.type = WidgetType::Button;
@@ -136,7 +124,7 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
     back_button.text = "< BACK";
     back_button.text_scale = std::max(3, title_h / 20);
     back_button.on_tap = std::format("{}back", SettingsActionPrefix);
-    page.widgets.push_back(std::move(back_button));
+    widgets.push_back(std::move(back_button));
 
     Widget title;
     title.type = WidgetType::Label;
@@ -146,7 +134,7 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
     title.text = "SETTINGS";
     title.text_scale = title_scale;
     title.color = SettingsText;
-    page.widgets.push_back(std::move(title));
+    widgets.push_back(std::move(title));
 
     const s32 band_y = margin + title_h + margin / 2;
     Widget band;
@@ -155,7 +143,7 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
     band.rect = {0, band_y, w, band_h};
     band.bg = SettingsAccent;
     band.color = 0;
-    page.widgets.push_back(std::move(band));
+    widgets.push_back(std::move(band));
 
     // Big rows: up to an eighth of the canvas each, shrunk to fit every entry.
     const s32 rows_y = band_y + band_h + margin / 2;
@@ -167,7 +155,6 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
     for (s32 i = 0; i < count; ++i) {
         const SettingDef& def = settings[static_cast<size_t>(i)];
         const s32 y = rows_y + i * pitch;
-        const std::string action = std::format("{}{}", SettingsActionPrefix, def.flag);
 
         Widget row;
         row.type = WidgetType::Button;
@@ -178,8 +165,8 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
         row.text = def.label;
         row.text_scale = row_scale;
         row.text_inset = inset;
-        row.on_tap = action;
-        page.widgets.push_back(std::move(row));
+        row.on_tap = std::format("{}{}", SettingsActionPrefix, def.flag);
+        widgets.push_back(std::move(row));
 
         Widget value;
         value.type = WidgetType::Value;
@@ -190,8 +177,43 @@ void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) 
         value.names = def.choices;
         value.text_scale = row_scale;
         value.color = SettingsValue;
-        page.widgets.push_back(std::move(value));
+        widgets.push_back(std::move(value));
+    }
+    return widgets;
+}
+} // namespace
 
+void ApplySettings(const std::vector<SettingDef>& settings, Manifest& manifest) {
+    if (settings.empty() || manifest.pages.empty()) {
+        return;
+    }
+    if (std::ranges::any_of(manifest.pages,
+                            [](const Page& p) { return p.id == SettingsPageId; })) {
+        LOG_WARNING(Core, "DSMod: the package has its own \"@settings\" page; not generating one");
+        return;
+    }
+    const s32 w = static_cast<s32>(manifest.canvas_w != 0 ? manifest.canvas_w : SettingsDefaultW);
+    const s32 h = static_cast<s32>(manifest.canvas_h != 0 ? manifest.canvas_h : SettingsDefaultH);
+
+    Page page;
+    page.id = std::string{SettingsPageId};
+    page.title = "SETTINGS";
+    page.no_auto_leave = true; // a page bind never pulls the player out of their settings
+    page.widgets = SettingsWidgets(settings, w, h);
+    if (manifest.HasCanvasAlt()) {
+        // Runtime 26: the same page laid out on the alternate canvas, as each widget's rect_alt;
+        // the canvas switch (ApplyCanvasVariant) swaps it in like any authored rect_alt. Only
+        // rects swap: text sizes stay the default canvas's (equal for a same-height wide canvas).
+        const std::vector<Widget> alt =
+            SettingsWidgets(settings, static_cast<s32>(manifest.canvas_alt_w),
+                            static_cast<s32>(manifest.canvas_alt_h));
+        for (size_t i = 0; i < page.widgets.size() && i < alt.size(); ++i) {
+            page.widgets[i].rect_alt = alt[i].rect;
+        }
+    }
+
+    for (const SettingDef& def : settings) {
+        const std::string action = std::format("{}{}", SettingsActionPrefix, def.flag);
         Action next;
         next.kind = ActionKind::Flag;
         next.name = action;
