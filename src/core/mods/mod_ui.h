@@ -567,6 +567,10 @@ void ComposePageFade(std::span<u32> out, std::span<const u32> from, std::span<co
 
 /// Whether a PointGate is open against a snapshot (ints first, then floats; missing = 0).
 bool GateOpen(const PointGate& gate, const StateSnapshot& snapshot);
+/// Whether a Map widget showing `area` is a still picture: it draws the area's image (or the one
+/// its "image_bind" text names) and nothing on it moves by itself. Such a map is redrawn only when
+/// a value changes, not at the ~15 Hz animation rate (ModRuntime::IsPictureMapWidget).
+bool IsStillPictureMap(const Widget& widget, const MapArea& area, const StateSnapshot& snapshot);
 /// A published value by name: ints first, then floats.
 std::optional<f64> SnapshotNumber(const StateSnapshot& snapshot, const std::string& key);
 

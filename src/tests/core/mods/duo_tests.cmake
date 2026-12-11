@@ -23,6 +23,7 @@ target_sources(tests PRIVATE
     core/mods/pan_bounds.cpp
     core/mods/quarter_turn_markers.cpp
     core/mods/render_golden.cpp
+    core/mods/still_picture_map.cpp
     core/mods/runtime14.cpp
     core/mods/runtime18.cpp
     core/mods/runtime21.cpp
