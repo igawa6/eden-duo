@@ -422,9 +422,15 @@ bool ModRuntime::DrivePageTransition(const StateSnapshot& snapshot, u64 sig, u32
     // `sig` alone never notices. asset_epoch does: bumped by PumpNxAssets whenever anything lands,
     // it catches exactly the case the signature can't -- one extra redraw, same as the existing
     // sig-changed path below, and only when something actually landed since the last one.
-    if (sig != page_anim.to_sig || asset_epoch != page_anim.to_assets_epoch) {
-        // The target page changed while sliding in (a value, a glide, a landed image): draw it
-        // again, once.
+    // A changed signature alone (a value, a glide, the 15 Hz epoch of a pulsing widget) is NOT
+    // redrawn here: a transition lasts ~150-200 ms and every one of these renders is a whole page
+    // on the core-timing thread (~22 ms on a desktop, several times that on a handheld) -- tab
+    // switches used to redraw the target 2-9x. The frozen target is shown to the end and the
+    // first tick after it repaints the page (the done branch below invalidates the signature).
+    // Only a landed asset is drawn at once, so a first-open picture does not pop in afterwards.
+    if (asset_epoch != page_anim.to_assets_epoch) {
+        // An image the target page asked for landed while it was sliding in: draw it again,
+        // once.
         bool animating = false;
         if (RenderPageTo(manifest.pages[current_page], snapshot, nullptr, &animating,
                          &map_draw_records, nullptr)) {
@@ -502,7 +508,7 @@ bool ModRuntime::DrivePageTransition(const StateSnapshot& snapshot, u64 sig, u32
             gpu_composite_mode &&
             std::ranges::any_of(manifest.pages[current_page].widgets,
                                 [](const Widget& w) { return w.type == WidgetType::Map; });
-        if (gpu_page || sig != page_anim.to_sig) {
+        if (gpu_page || sig != page_anim.to_sig || asset_epoch != page_anim.to_assets_epoch) {
             ui_signature_valid = false; // the GPU path (or a changed page) takes over next tick
         } else {
             last_ui_signature = sig; // the last frame IS the target page as drawn
