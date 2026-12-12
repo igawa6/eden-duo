@@ -1099,6 +1099,42 @@ void ModRuntime::PublishUi(const StateSnapshot& snapshot) {
                             [](const RenderMapCandidate& m) { return m.dirty; })) {
         dirty_area = RectsArea(render_extras.other_clips);
     }
+    // Pixels under an opaque, visible Map widget do not count either: RenderPage's static
+    // occlusion skip (mod_ui.cpp, static_occluders -- same eligibility) leaves every lower widget
+    // out there, so a partial pass repaints them with that one widget, while a page draw repaints
+    // the whole stack under it. Luminescent Platinum's town map is 66% of the canvas: counted, every
+    // pan or zoom frame became a page draw that blended three panel-sized translucent shadows the
+    // map hides (~15 of ~23 ms per frame on a desktop CPU).
+    if (dl == nullptr && dirty_area > 0 && manifest.map_style.opacity >= 1.0f &&
+        current_page < manifest.pages.size()) {
+        const auto occluded_in = [&](const std::array<s32, 4>& r) {
+            s64 covered = 0;
+            for (const Widget& w : manifest.pages[current_page].widgets) {
+                if (w.type != WidgetType::Map || w.anim || ((w.bg >> 24) & 0xFFu) != 0xFFu ||
+                    w.scroll_clip[2] > 0 || WidgetHidden(w, snapshot)) {
+                    continue;
+                }
+                const s32 x0 = std::max(r[0], w.rect[0]);
+                const s32 y0 = std::max(r[1], w.rect[1]);
+                const s32 x1 = std::min(r[0] + r[2], w.rect[0] + w.rect[2]);
+                const s32 y1 = std::min(r[1] + r[3], w.rect[1] + w.rect[3]);
+                if (x1 > x0 && y1 > y0) {
+                    // Occluders do not overlap in practice; the largest one is a safe lower bound.
+                    covered = std::max(covered, static_cast<s64>(x1 - x0) * (y1 - y0));
+                }
+            }
+            return covered;
+        };
+        s64 occluded = 0;
+        if (render_extras.clips.size() > 1) {
+            for (const auto& r : render_extras.clips) {
+                occluded += occluded_in(r);
+            }
+        } else {
+            occluded = occluded_in(anim_dirty);
+        }
+        dirty_area = std::max<s64>(0, dirty_area - occluded);
+    }
     const bool area_cutover = dl == nullptr && canvas_area > 0 &&
                               dirty_area * 100 > canvas_area * kPartialAreaCutoverPercent;
     // Only the dirty rect needs pixels when nothing else forces a full redraw and the canvas still

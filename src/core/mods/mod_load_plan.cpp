@@ -8,6 +8,8 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <memory>
+#include <mutex>
 
 #include <nlohmann/json.hpp>
 
@@ -357,7 +359,8 @@ struct SelectedLoadPlanPackage {
 // The package ModRuntime::Discover will select, when it carries a load plan. nullopt when there is
 // no package, it needs a newer runtime or it deliberately has no load_plan. JSON type errors
 // propagate to the caller.
-std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64 title_id) {
+std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackageUncached(System& system,
+                                                                     u64 title_id) {
     // Dual screen mode Off for this launch (SetCompanionsDisabledForLaunch, read once at boot):
     // no companion package is selected, so no guest load plan reaches the game either.
     if (CompanionsDisabledForLaunch()) {
@@ -429,11 +432,35 @@ std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64
     return std::nullopt;
 }
 
+// The loader asks for the load plan several times per boot (target module, mailbox size, then the
+// layout and load passes of the target module), and the manifest can be several megabytes. The
+// selected package is kept for the rest of the boot: refresh is set by LoadPlanTargetModule, the
+// loader's first call of every boot, so each boot reads the packages again.
+std::shared_ptr<const SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64 title_id,
+                                                                     bool refresh) {
+    static std::mutex mutex;
+    static std::optional<u64> cached_title_id;
+    static std::shared_ptr<const SelectedLoadPlanPackage> cached;
+
+    std::scoped_lock lock{mutex};
+    if (!refresh && cached_title_id == title_id) {
+        return cached;
+    }
+    cached_title_id.reset();
+    cached.reset();
+    auto selected = SelectLoadPlanPackageUncached(system, title_id); // may throw: not cached
+    if (selected) {
+        cached = std::make_shared<const SelectedLoadPlanPackage>(std::move(*selected));
+    }
+    cached_title_id = title_id;
+    return cached;
+}
+
 } // Anonymous namespace
 
 std::optional<std::string> LoadPlanTargetModule(System& system, u64 title_id) {
     try {
-        const auto selected = SelectLoadPlanPackage(system, title_id);
+        const auto selected = SelectLoadPlanPackage(system, title_id, true);
         if (!selected) {
             return std::nullopt;
         }
@@ -449,9 +476,9 @@ LoadPlanDiscovery DiscoverModLoadPlan(System& system, u64 title_id,
                                       const std::array<u8, 0x20>& build_id,
                                       std::string_view module_name,
                                       const LoadPlanLayout& layout) {
-    std::optional<SelectedLoadPlanPackage> selected;
+    std::shared_ptr<const SelectedLoadPlanPackage> selected;
     try {
-        selected = SelectLoadPlanPackage(system, title_id);
+        selected = SelectLoadPlanPackage(system, title_id, false);
     } catch (const nlohmann::json::exception& error) {
         // Only the default target reports it, once (see LoadPlanTargetModule).
         if (module_name != "main") {

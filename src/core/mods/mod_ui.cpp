@@ -59,6 +59,51 @@ std::string FadeBindSignature(const StateSnapshot& snapshot, const std::string& 
     return {};
 }
 
+/// Whether every texel of an image region is opaque (alpha 0xFF) -- what lets a static Image
+/// widget occlude the widgets under it (RenderPage, static_occluders). Cached per thread by image
+/// and region; the weak reference tells a freed image from a new one at the same address.
+bool ImageRegionOpaque(const std::shared_ptr<const Image>& image, s32 sx, s32 sy, s32 sw, s32 sh) {
+    struct Key {
+        const Image* image;
+        s32 sx, sy, sw, sh;
+        bool operator==(const Key&) const = default;
+    };
+    struct KeyHash {
+        size_t operator()(const Key& k) const {
+            u64 h = reinterpret_cast<uintptr_t>(k.image);
+            for (const s32 v : {k.sx, k.sy, k.sw, k.sh}) {
+                h = (h ^ static_cast<u32>(v)) * 0x100000001B3ULL;
+            }
+            return static_cast<size_t>(h ^ (h >> 29));
+        }
+    };
+    struct Entry {
+        std::weak_ptr<const Image> image;
+        bool opaque;
+    };
+    static thread_local std::unordered_map<Key, Entry, KeyHash> cache;
+    const Key key{image.get(), sx, sy, sw, sh};
+    if (const auto it = cache.find(key); it != cache.end() && !it->second.image.expired()) {
+        return it->second.opaque;
+    }
+    bool opaque = image->Valid() && sx >= 0 && sy >= 0 && sw > 0 && sh > 0 &&
+                  static_cast<u64>(sx) + static_cast<u64>(sw) <= image->w &&
+                  static_cast<u64>(sy) + static_cast<u64>(sh) <= image->h;
+    for (s32 row = 0; opaque && row < sh; ++row) {
+        const u32* const p = image->pixels.data() + static_cast<size_t>(sy + row) * image->w + sx;
+        u32 alpha_and = 0xFF000000u;
+        for (s32 i = 0; i < sw; ++i) {
+            alpha_and &= p[i];
+        }
+        opaque = (alpha_and >> 24) == 0xFF;
+    }
+    if (cache.size() >= 1024) {
+        cache.clear();
+    }
+    cache[key] = Entry{image, opaque};
+    return opaque;
+}
+
 /// WidgetType::Image: a picture (by src, bound name, table, threshold or format), whole,
 /// cropped, mirrored, turning, trembling or filled as a gauge.
 void DrawImage(const WidgetDrawContext& ctx) {
@@ -1085,12 +1130,49 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
     // matching the existing bbox pre-reject below's use of the same property) -- so no
     // extras/partial-specific branch is needed; the correctness argument above does not depend on
     // why RenderPage is being called.
+    // A static Image widget occludes like the Map above when DrawImage is certain to store an
+    // opaque texel in every pixel of its own rect: a fixed picture (no bound/indexed/formatted
+    // source, no cross-fade, no underlay), drawn as a plain region blit (no fill mode, transform,
+    // spin, shake or pan) at an opaque tint, whose source region is entirely opaque, and that
+    // stays where its rect says (no anim group, no scroll viewport). DrawImageRegion stores such a
+    // texel as is (Tint keeps alpha 0xFF; the widget draws at full opacity), so whatever lower
+    // widgets painted there is overwritten -- the panels of a page (the centre of a 9-slice) hide
+    // the translucent shadow layers stacked under them. Small pictures are not worth the check.
+    const auto image_occludes = [&](const Widget& ow) {
+        if (!images || ow.anim || ow.rect[2] < 64 || ow.rect[3] < 64 ||
+            static_cast<s64>(ow.rect[2]) * ow.rect[3] < 16384 || ow.scroll_clip[2] > 0 ||
+            ow.pan_zoom || ow.spin != 0.0f || ow.shake != 0.0f || !ow.fill_bind.empty() ||
+            ow.fill != ImageFill::Stretch || !ow.empty_src.empty() || !ow.src_names.empty() ||
+            !ow.src_thresholds.empty() || !ow.src_format.empty() || !ow.src_bind.empty() ||
+            ow.src.empty() || ow.src_fade_ms > 0) {
+            return false;
+        }
+        if ((WidgetTint(ow, snapshot, ow.color) >> 24) != 0xFFu ||
+            WidgetImageTransform(ow, ow.rect[2], ow.rect[3], &snapshot).active) {
+            return false;
+        }
+        const std::shared_ptr<const Image> image = images(ow.src);
+        if (image == nullptr || !image->Valid()) {
+            return false;
+        }
+        const auto& r = ow.src_rect;
+        const bool whole = r[0] == 0.0f && r[1] == 0.0f && r[2] == 1.0f && r[3] == 1.0f &&
+                           !ow.flip_x && !ow.flip_y;
+        if (whole) {
+            return ImageRegionOpaque(image, 0, 0, static_cast<s32>(image->w),
+                                     static_cast<s32>(image->h));
+        }
+        const s32 sx = static_cast<s32>(r[0] * static_cast<float>(image->w));
+        const s32 sy = static_cast<s32>(r[1] * static_cast<float>(image->h));
+        const s32 sw = std::max(1, static_cast<s32>((r[2] - r[0]) * static_cast<float>(image->w)));
+        const s32 sh = std::max(1, static_cast<s32>((r[3] - r[1]) * static_cast<float>(image->h)));
+        return ImageRegionOpaque(image, sx, sy, sw, sh);
+    };
     std::vector<std::pair<size_t, std::array<s32, 4>>> static_occluders;
     if (draw_list == nullptr) {
         for (size_t oi = 0; oi < expanded.size(); ++oi) {
             const Widget& ow = *expanded[oi];
-            if (ow.type != WidgetType::Map || ow.anim || manifest.map_style.opacity < 1.0f ||
-                ((ow.bg >> 24) & 0xFFu) != 0xFFu) {
+            if (ow.type != WidgetType::Map && (ow.type != WidgetType::Image || oi == ghost_index)) {
                 continue;
             }
             const s32 ox0 = std::max(frame_clip[0], ow.rect[0]);
@@ -1099,6 +1181,15 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
             const s32 oy1 = std::min(frame_clip[1] + frame_clip[3], ow.rect[1] + ow.rect[3]);
             if (ox1 <= ox0 || oy1 <= oy0 || WidgetHidden(ow, snapshot)) {
                 continue; // not actually painting anything (this tick) that could occlude
+            }
+            // Checked last: image_occludes asks for the picture, which a hidden or clipped widget
+            // must not do.
+            const bool occludes = ow.type == WidgetType::Map
+                                      ? !ow.anim && manifest.map_style.opacity >= 1.0f &&
+                                            ((ow.bg >> 24) & 0xFFu) == 0xFFu
+                                      : image_occludes(ow);
+            if (!occludes) {
+                continue;
             }
             static_occluders.emplace_back(oi, std::array<s32, 4>{ox0, oy0, ox1 - ox0, oy1 - oy0});
         }
@@ -1110,6 +1201,7 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
         // only the rest of the clip is cleared.
         const auto& occ = static_occluders.empty() ? std::array<s32, 4>{} : static_occluders.front().second;
         if (static_occluders.empty() ||
+            expanded[static_occluders.front().first]->type != WidgetType::Map ||
             expanded[static_occluders.front().first]->scroll_clip[2] > 0) {
             canvas.Clear(manifest.background);
         } else {
@@ -1377,6 +1469,54 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                       y, rw, rh, widget_clip, widget_alpha});
             }
         }
+        // Partial occlusion: a picture or box only partly under a later occluder draws just the
+        // parts left visible -- the bands of its paint box (within this frame's clip) around the
+        // occluder, each as a clip of its own (every canvas primitive honours the clip, and these
+        // two draw functions have no state that a second call would change). Only worth it when
+        // the occluder hides a good share of the widget.
+        std::array<std::array<s32, 4>, 4> pieces{};
+        size_t piece_count = 0;
+        bool split = false;
+        if (!static_occluders.empty() && !own_clip && !is_ghost && widget.shake == 0.0f &&
+            (widget.type == WidgetType::Image || widget.type == WidgetType::Rect)) {
+            const auto b = paint_box(fixed_box());
+            const s32 bx0 = std::max(frame_clip[0], b[0]), by0 = std::max(frame_clip[1], b[1]);
+            const s32 bx1 = std::min(frame_clip[0] + frame_clip[2], b[0] + b[2]);
+            const s32 by1 = std::min(frame_clip[1] + frame_clip[3], b[1] + b[3]);
+            s64 best = 0;
+            std::array<s32, 4> o{};
+            for (const auto& [occ_index, occ_rect] : static_occluders) {
+                if (widget_index >= occ_index) {
+                    continue;
+                }
+                const s32 ox0 = std::max(bx0, occ_rect[0]), oy0 = std::max(by0, occ_rect[1]);
+                const s32 ox1 = std::min(bx1, occ_rect[0] + occ_rect[2]);
+                const s32 oy1 = std::min(by1, occ_rect[1] + occ_rect[3]);
+                const s64 area =
+                    ox1 > ox0 && oy1 > oy0 ? static_cast<s64>(ox1 - ox0) * (oy1 - oy0) : 0;
+                if (area > best) {
+                    best = area;
+                    o = {ox0, oy0, ox1, oy1};
+                }
+            }
+            const s64 box_area =
+                bx1 > bx0 && by1 > by0 ? static_cast<s64>(bx1 - bx0) * (by1 - by0) : 0;
+            if (best >= 4096 && best * 4 >= box_area) {
+                split = true;
+                const auto add = [&](s32 x0, s32 y0, s32 x1, s32 y1) {
+                    if (x1 > x0 && y1 > y0) {
+                        pieces[piece_count++] = {x0, y0, x1 - x0, y1 - y0};
+                    }
+                };
+                add(bx0, by0, bx1, o[1]);   // above
+                add(bx0, o[3], bx1, by1);   // below
+                add(bx0, o[1], o[0], o[3]); // left
+                add(o[2], o[1], bx1, o[3]); // right
+                if (piece_count == 0) {
+                    continue; // all of it is under the occluder
+                }
+            }
+        }
         const s64 maximum = widget.max_bind.empty()
                                 ? widget.max_const
                                 : snapshot.GetInt(widget.max_bind, widget.max_const);
@@ -1421,34 +1561,45 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
                                     .image_fallback = image_fallback};
         canvas.SetTextEffects(widget.text_outline, widget.text_outline_px, widget.text_rise);
         canvas.SetTextSlant(widget.text_slant);
-        switch (widget.type) {
-        case WidgetType::Image:
-            DrawImage(ctx);
-            break;
-        case WidgetType::Map:
-            DrawMap(ctx);
-            break;
-        case WidgetType::Rect:
-            DrawRect(ctx);
-            break;
-        case WidgetType::Label:
-            DrawLabel(ctx);
-            break;
-        case WidgetType::Value:
-            DrawValue(ctx);
-            break;
-        case WidgetType::Bar:
-            DrawBar(ctx);
-            break;
-        case WidgetType::Pips:
-            DrawPips(ctx);
-            break;
-        case WidgetType::Button:
-            DrawButton(ctx);
-            break;
-        case WidgetType::Chart:
-            DrawChart(ctx);
-            break;
+        const auto draw_widget = [&] {
+            switch (widget.type) {
+            case WidgetType::Image:
+                DrawImage(ctx);
+                break;
+            case WidgetType::Map:
+                DrawMap(ctx);
+                break;
+            case WidgetType::Rect:
+                DrawRect(ctx);
+                break;
+            case WidgetType::Label:
+                DrawLabel(ctx);
+                break;
+            case WidgetType::Value:
+                DrawValue(ctx);
+                break;
+            case WidgetType::Bar:
+                DrawBar(ctx);
+                break;
+            case WidgetType::Pips:
+                DrawPips(ctx);
+                break;
+            case WidgetType::Button:
+                DrawButton(ctx);
+                break;
+            case WidgetType::Chart:
+                DrawChart(ctx);
+                break;
+            }
+        };
+        if (split) {
+            for (size_t k = 0; k < piece_count; ++k) {
+                canvas.SetClip(pieces[k][0], pieces[k][1], pieces[k][2], pieces[k][3]);
+                draw_widget();
+            }
+            canvas.SetClip(frame_clip[0], frame_clip[1], frame_clip[2], frame_clip[3]);
+        } else {
+            draw_widget();
         }
         canvas.SetTextEffects(0, 0, 0.0f);
         canvas.SetTextSlant(0.0f);

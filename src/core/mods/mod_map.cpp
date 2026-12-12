@@ -1740,9 +1740,25 @@ bool ModRuntime::IsPictureMapWidget(const Widget& widget, const StateSnapshot& s
     if (widget.type != WidgetType::Map) {
         return false;
     }
+    // The base picture is the area's own image or, runtime 14, the one a map "image_bind" text
+    // point names (GeometryMapDraw::FrameView: the bound picture overrides the area's). Either way
+    // the widget draws in image mode (no fog, no room pulse). Without the image_bind case a module
+    // that supplies the picture (Luminescent Platinum's town map) was treated as an animating
+    // geometry map: the whole page repainted at ~15 Hz while nothing on it moved.
+    const auto has_picture = [&](const MapArea& area) {
+        if (!area.image.empty()) {
+            return true;
+        }
+        const MapWidgetExtras* const mx = widget.map_extras.get();
+        if (mx == nullptr || mx->image_bind.empty()) {
+            return false;
+        }
+        const auto t = s.texts.find(mx->image_bind);
+        return t != s.texts.end() && !t->second.empty();
+    };
     if (widget.area_bind.empty() && widget.room_bind.empty()) {
         const auto a = manifest.map_areas.find(widget.area);
-        return a != manifest.map_areas.end() && !a->second.image.empty() &&
+        return a != manifest.map_areas.end() && has_picture(a->second) &&
                !AreaMarkersAnimate(a->second, s);
     }
     // area_bind/room_bind: the area this tick's snapshot resolves to (exactly as the Map case
@@ -1751,7 +1767,7 @@ bool ModRuntime::IsPictureMapWidget(const Widget& widget, const StateSnapshot& s
     // atlas player icon (it blinks) and no roaming actor (it breathes). Anything else keeps the
     // conservative continuous redraw.
     const auto a = manifest.map_areas.find(ResolveMapArea(widget, s));
-    return a != manifest.map_areas.end() && !a->second.image.empty() && a->second.markers.empty() &&
+    return a != manifest.map_areas.end() && has_picture(a->second) && a->second.markers.empty() &&
            !AreaMarkersAnimate(a->second, s) &&
            widget.marker_icon.empty() && (widget.actor_x_bind.empty() || widget.actor_icon.empty());
 }
