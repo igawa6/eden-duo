@@ -80,7 +80,7 @@ create_target_directory_groups(tsan_redraw_harness)
 
 target_link_libraries(tsan_redraw_harness PRIVATE common core input_common video_core)
 target_link_libraries(tsan_redraw_harness PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain
-    Threads::Threads)
+    Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
 add_test(NAME tsan_redraw_harness COMMAND tsan_redraw_harness)
 
 if (NOT MSVC)
@@ -101,7 +101,7 @@ add_executable(dsmod_scroll_test
 create_target_directory_groups(dsmod_scroll_test)
 target_link_libraries(dsmod_scroll_test PRIVATE common core input_common video_core)
 target_link_libraries(dsmod_scroll_test PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain
-    Threads::Threads)
+    Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
 add_test(NAME dsmod_scroll_test COMMAND dsmod_scroll_test)
 if (NOT MSVC)
     target_compile_options(dsmod_scroll_test PRIVATE
@@ -131,7 +131,7 @@ add_executable(dsmod_min_runtime_test
 create_target_directory_groups(dsmod_min_runtime_test)
 target_link_libraries(dsmod_min_runtime_test PRIVATE common core input_common frontend_common video_core)
 target_link_libraries(dsmod_min_runtime_test PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain
-    Threads::Threads)
+    Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
 add_test(NAME dsmod_min_runtime_test COMMAND dsmod_min_runtime_test)
 if (NOT MSVC)
     target_compile_options(dsmod_min_runtime_test PRIVATE
