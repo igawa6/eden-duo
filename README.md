@@ -71,6 +71,7 @@ Companions are separate, installable **`.dsmod.zip` packages**, one per game, so
 | 47 | [Hades II](https://github.com/igawa6/eden-duo-companions#hades-ii) | `0100A00019DE0000` | Base, v655360 | ⭐<br><a href="https://ko-fi.com/sickops"><img src="https://img.shields.io/badge/Sickops-F16061?style=flat-square&logo=ko-fi&logoColor=white" style="vertical-align: middle;" alt="Support Sickops on Ko-fi"></a> |
 | 48 | [FANTASY LIFE i: The Girl Who Steals Time](https://github.com/igawa6/eden-duo-companions#fantasy-life-i-the-girl-who-steals-time) | `0100755017EE0000` | 2.2.0 | ⭐<br><a href="https://github.com/blocker-3"><img src="https://img.shields.io/badge/blocker--3-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="blocker-3"></a> |
 | 49 | [Kirby and the Forgotten Land](https://github.com/igawa6/eden-duo-companions#kirby-and-the-forgotten-land) | `01004D300C5AE000` | 1.1.0 | ⭐<br><a href="https://github.com/AlterDigga"><img src="https://img.shields.io/badge/AlterDigga-181717?style=flat-square&logo=github&logoColor=white" alt="AlterDigga"></a> |
+| 50 | [DRAGON BALL Sparking! ZERO](https://github.com/igawa6/eden-duo-companions#dragon-ball-sparking-zero) | `010035F022078000` | 2.0.76 | ⭐<br><a href="https://github.com/bitesnake3"><img src="https://img.shields.io/badge/bitesnake3-181717?style=flat-square&logo=github&logoColor=white" alt="bitesnake3"></a> |
 
 ⭐ Companion contributor. Big thanks for your mods creation!
 
