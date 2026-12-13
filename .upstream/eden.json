@@ -1,10 +1,10 @@
 {
   "repository": "https://git.eden-emu.dev/eden-emu/eden",
   "channel": "nightly",
-  "source_commit": "34de325f733e0edd07dacbd3feb82328d99573de",
+  "source_commit": "e6bedeeef9934bb639294124d77bb8c50a64b37e",
   "original_base": "d9336ce6ce4c043a20862e567711c7b0bc1e11b6",
-  "release_tag": "v1796709313.34de325f73",
-  "release_url": "https://git.eden-emu.dev/eden-ci/nightly/releases/tag/v1796709313.34de325f73",
+  "release_tag": "v1797065992.e6bedeeef9",
+  "release_url": "https://git.eden-emu.dev/eden-ci/nightly/releases/tag/v1797065992.e6bedeeef9",
   "backports": [
     {
       "commit": "989768aa46",

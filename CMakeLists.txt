@@ -232,7 +232,6 @@ option(YUZU_USE_BUNDLED_SDL3 "Download bundled SDL3 build" ${EXT_DEFAULT})
 
 # ffmpeg
 option(YUZU_USE_BUNDLED_FFMPEG "Download bundled FFmpeg" ${EXT_DEFAULT})
-cmake_dependent_option(YUZU_USE_EXTERNAL_FFMPEG "Build FFmpeg from external source" "${SOLARIS}" "NOT WIN32 AND NOT ANDROID" OFF)
 
 # sirit
 set(BUNDLED_SIRIT_DEFAULT OFF)
@@ -492,13 +491,6 @@ if(NOT TARGET Boost::headers)
     AddJsonPackage(boost_headers)
 endif()
 
-# List of all FFmpeg components required
-set(FFmpeg_COMPONENTS
-    avcodec
-    avfilter
-    avutil
-    swscale)
-
 # This function should be passed a list of all files in a target. It will automatically generate
 # file groups following the directory hierarchy, so that the layout of the files in IDEs matches the
 # one in the filesystem.
@@ -593,6 +585,11 @@ endif()
 if (ENABLE_QT)
     if (YUZU_USE_BUNDLED_QT)
         AddJsonPackage(NAME qt MODULE_PATH)
+
+        # allow cross comp targets to use this outside the sysroot
+        if (CMAKE_FIND_ROOT_PATH_MODE_PACKAGE STREQUAL "ONLY" AND Qt6_SOURCE_DIR)
+            list(PREPEND CMAKE_FIND_ROOT_PATH "${Qt6_SOURCE_DIR}")
+        endif()
     else()
         message(STATUS "Using system Qt")
         if (NOT Qt6_DIR)
@@ -650,51 +647,13 @@ if (ENABLE_QT)
     set_target_properties(Qt6::Platform PROPERTIES INTERFACE_COMPILE_FEATURES "")
 
     if (CMAKE_CROSSCOMPILING)
-        foreach(exe moc rcc uic)
-            if(TARGET Qt6::${exe})
-                message(STATUS "Target: ${exe}")
-                get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
-
-                set(libexec_path "${QT_HOST_PATH}/libexec/${exe}")
-                set(bin_path "${QT_HOST_PATH}/libexec/${exe}")
-
-                # set CMAKE_AUTO{MOC,RCC,UIC}_EXECUTABLE vars
-                string(TOUPPER "${exe}" upper_exe)
-
-                if (EXISTS "${libexec_path}")
-                    set_target_properties(Qt6::${exe} PROPERTIES IMPORTED_LOCATION "${libexec_path}")
-
-                    # cmake moment
-                    set(CMAKE_AUTO${upper_exe}_EXECUTABLE "${QT_HOST_PATH}/libexec/${exe}" CACHE STRING "" FORCE)
-                elseif(EXISTS "${bin_path}")
-                    set_target_properties(Qt6::${exe} PROPERTIES IMPORTED_LOCATION "${bin_path}")
-
-                    # cmake moment
-                    set(CMAKE_AUTO${upper_exe}_EXECUTABLE "${QT_HOST_PATH}/bin/${exe}" CACHE STRING "" FORCE)
-                else()
-                    # TODO: handle
-                endif()
-
-                get_target_property(${exe}_path Qt6::${exe} IMPORTED_LOCATION)
-                message(STATUS "  Path: ${${exe}_path}")
-            endif()
-        endforeach()
+        include(QtHostExecutables)
     endif()
 
     ## Qt Externals ##
 
     # QuaZip
     AddJsonPackage(quazip)
-endif()
-
-if (NOT YUZU_STATIC_ROOM AND NOT (YUZU_USE_BUNDLED_FFMPEG OR YUZU_USE_EXTERNAL_FFMPEG))
-    # Use system installed FFmpeg
-    find_package(FFmpeg REQUIRED QUIET COMPONENTS ${FFmpeg_COMPONENTS})
-
-    # TODO(crueter): Version
-    set_property(GLOBAL APPEND PROPERTY CPM_PACKAGE_NAMES FFmpeg)
-    set_property(GLOBAL APPEND PROPERTY CPM_PACKAGE_SHAS "unknown (system)")
-    set_property(GLOBAL APPEND PROPERTY CPM_PACKAGE_URLS "https://github.com/FFmpeg/FFmpeg")
 endif()
 
 if (WIN32 AND YUZU_CRASH_DUMPS)
