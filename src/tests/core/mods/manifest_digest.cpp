@@ -565,6 +565,7 @@ std::string R(const Widget& o) {
     F(src_fade_ms);
     F(src_fade_bind);
     F(src_hold);
+    F(preload);
     F(payload);
     F(select_group);
     F(draggable);
