@@ -5,6 +5,7 @@
 **New**
 
 - Dual-screen runtime 26 for companion makers: a wide alternate canvas, `canvas_wide`, so one companion can bring a second layout for 4:3 and other wide screens next to its usual one. The wide layout is used only on screens clearly wider than the companion's own canvas, never on tall or square ones, and older Eden Duo versions simply keep the usual layout. Companions can also check which layout is showing with `@screen.canvas_alt`, and the built-in settings page follows the active layout.
+- The companion list that comes with the app adds the community companions released since 1.4.1: Hades II, FANTASY LIFE i: The Girl Who Steals Time, Kirby and the Forgotten Land and DRAGON BALL Sparking! ZERO.
 
 **Updated**
 
