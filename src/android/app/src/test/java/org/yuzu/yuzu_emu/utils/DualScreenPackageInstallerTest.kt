@@ -80,6 +80,38 @@ class DualScreenPackageInstallerTest {
     }
 
     @Test
+    fun metadataOverFourMiBNeedsMinRuntime27() {
+        val mib = 1024 * 1024
+        fun writeManifest(bytes: Int, minRuntime: Int?) {
+            val declared = minRuntime?.let { ",\"min_runtime\":$it" } ?: ""
+            val head = """{"format":1,"title_id":"$titleId","pages":[{"id":"main"}]$declared,"padding":""""
+            File(root, "dualscreen/manifest.json").writeText(
+                head + "x".repeat(bytes - head.length - 2) + "\"}"
+            )
+        }
+        writeMetadata()
+
+        writeManifest(4 * mib, null)
+        assertNull(validate())
+        writeManifest(5 * mib, null)
+        assertEquals(DualScreenPackageInstaller.Error.ArchiveTooLarge, validate())
+        writeManifest(5 * mib, 26)
+        assertEquals(DualScreenPackageInstaller.Error.ArchiveTooLarge, validate())
+        writeManifest(5 * mib, 27)
+        assertNull(validate())
+        writeManifest(8 * mib, 27)
+        assertNull(validate())
+        writeManifest(9 * mib, 27)
+        assertEquals(DualScreenPackageInstaller.Error.ArchiveTooLarge, validate())
+
+        writeManifest(5 * mib, null)
+        File(root, "package.json").writeText(packageJson("1.0.0", ",\"min_runtime\":27"))
+        assertNull(validate())
+        File(root, "package.json").writeText(packageJson("1.0.0", ",\"min_runtime\":26"))
+        assertEquals(DualScreenPackageInstaller.Error.ArchiveTooLarge, validate())
+    }
+
+    @Test
     fun moduleDeclarationAndHashAreValidated() {
         val library = File(root, "dualscreen/modules/android-arm64-v8a/$titleId.so")
         checkNotNull(library.parentFile).mkdirs()

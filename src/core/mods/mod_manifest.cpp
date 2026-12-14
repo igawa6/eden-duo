@@ -2685,18 +2685,19 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
                 LOG_WARNING(Core, "DSMod: malformed package metadata in {}", subdir->GetName());
                 continue;
             }
-            {
-                const u32 required =
-                    PackageMinRuntime(&*manifest_json, package_json ? &*package_json : nullptr);
-                if (required > DualScreenRuntimeVersion) {
-                    LOG_WARNING(
-                        Core,
-                        "DSMod: '{}' needs dual-screen runtime {} (this Eden has {}): "
-                        "This package needs a newer Eden (runtime {}, have {}). Update Eden.",
-                        subdir->GetName(), required, DualScreenRuntimeVersion, required,
-                        DualScreenRuntimeVersion);
-                    return UpdateRequiredManifest(title_id, required, subdir->GetName());
-                }
+            const u32 required =
+                PackageMinRuntime(&*manifest_json, package_json ? &*package_json : nullptr);
+            if (required > DualScreenRuntimeVersion) {
+                LOG_WARNING(Core,
+                            "DSMod: '{}' needs dual-screen runtime {} (this Eden has {}): "
+                            "This package needs a newer Eden (runtime {}, have {}). Update Eden.",
+                            subdir->GetName(), required, DualScreenRuntimeVersion, required,
+                            DualScreenRuntimeVersion);
+                return UpdateRequiredManifest(title_id, required, subdir->GetName());
+            }
+            if (!PackageMetadataFits(ds_dir->GetFile("manifest.json"), required) ||
+                !PackageMetadataFits(package_file, required)) {
+                continue;
             }
             if (manifest_json->value("format", 1u) != 1u) {
                 LOG_WARNING(Core, "DSMod: '{}' uses an unsupported package format",
@@ -2731,7 +2732,11 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
             }
             for (const auto& candidate :
                  {build_id_short + ".json", build_id_lower + ".json", std::string{"data.json"}}) {
-                const auto data_json = ReadPackageJson(ds_dir->GetFile(candidate));
+                const auto data_file = ds_dir->GetFile(candidate);
+                if (!PackageMetadataFits(data_file, required)) {
+                    continue;
+                }
+                const auto data_json = ReadPackageJson(data_file);
                 if (!data_json) {
                     continue;
                 }
@@ -2915,10 +2920,15 @@ void ModRuntime::ReloadManifest() {
         LOG_WARNING(Core, "DSMod reload skipped: invalid package.json");
         return;
     }
-    if (const u32 required = PackageMinRuntime(&*mj, package_json ? &*package_json : nullptr);
-        required > DualScreenRuntimeVersion) {
+    const u32 required = PackageMinRuntime(&*mj, package_json ? &*package_json : nullptr);
+    if (required > DualScreenRuntimeVersion) {
         LOG_WARNING(Core, "DSMod reload skipped: package needs runtime {} (have {}); restart",
                     required, DualScreenRuntimeVersion);
+        return;
+    }
+    if (!PackageMetadataFits(manifest.asset_dir->GetFile("manifest.json"), required) ||
+        !PackageMetadataFits(package_file, required)) {
+        LOG_WARNING(Core, "DSMod reload skipped: package metadata is over its size limit");
         return;
     }
     Manifest replacement;
@@ -2955,8 +2965,11 @@ void ModRuntime::ReloadManifest() {
             }
         }
     }
-    if (!manifest.data_file.empty()) {
-        if (const auto dj = ReadPackageJson(manifest.asset_dir->GetFile(manifest.data_file))) {
+    if (const auto data_file = manifest.data_file.empty()
+                                   ? nullptr
+                                   : manifest.asset_dir->GetFile(manifest.data_file);
+        data_file && PackageMetadataFits(data_file, required)) {
+        if (const auto dj = ReadPackageJson(data_file)) {
             manifest.uses_clock_keys = manifest.uses_clock_keys || JsonReferencesClockKeys(*dj);
             manifest.uses_host_keys = manifest.uses_host_keys || JsonReferencesHostKeys(*dj);
             if (dj->contains("points")) {

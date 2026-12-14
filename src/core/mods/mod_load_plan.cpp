@@ -409,6 +409,10 @@ std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64
             if (required_runtime > DualScreenRuntimeVersion) {
                 return std::nullopt;
             }
+            if (!PackageMetadataFits(assets->GetFile("manifest.json"), required_runtime) ||
+                !PackageMetadataFits(package_file, required_runtime)) {
+                continue;
+            }
         }
         if (manifest->value("format", 1u) != 1u) {
             continue;
