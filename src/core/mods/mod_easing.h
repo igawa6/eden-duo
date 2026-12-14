@@ -11,7 +11,18 @@
 
 namespace Core::Mods {
 
-/// Animation timing curves (cubic). Runtime 27 adds BackOut (overshoots 1 once, settles on 1).
+/// Animation timing curves (cubic). Runtime 27 adds BackOut (overshoots 1 once, about 10% at 58%
+/// of the time, settles on 1). Every "easing" key takes it, and the overshoot shows only where the
+/// curve drives a position:
+///   - derived "ease" / "pulse": the value passes its target and comes back (a Bar clamps its fill
+///     to the bar).
+///   - widget "anim" slides (right / left / top / bottom): the group moves past its rest by up to
+///     about 10% of its box and comes back; it is still clipped to the group box, so the leading
+///     edge is cut there and the trailing edge uncovers a strip of the box for those frames.
+///   - widget "anim" "widget:<id>": the clip rect grows past the group box by the same share (the
+///     group's own redraw still covers the group box only).
+///   - widget "anim" "fade", page transitions (slide / grow / shrink / fade, from an action or a
+///     page bind): clamped to 0..1, so they reach the end at about 37% of the time and hold there.
 enum class Easing : u8 { Linear, EaseIn, EaseOut, EaseInOut, BackOut };
 [[nodiscard]] inline float ApplyEasing(Easing easing, float t) {
     t = std::clamp(t, 0.0f, 1.0f);

@@ -218,11 +218,12 @@ namespace Core::Mods {
 ///          unaffected (Fit letterbox only, as before). Virtual button tokens "L3" / "R3"
 ///          (aliases "StickL" / "StickR") reach VirtualButton::StickL / StickR (ParseButton);
 ///          older runtimes do not recognise them.
-///   26     canvas_alt "when": "wide" (upstream; this change rebases onto it).
+///   26     The wide alternate canvas, `canvas_wide` (upstream, the 1.4.2 branch).
 ///   27     Eased values: derived entries {"ease": "<source>", "ms", "easing"} (the shown value
 ///          moves to a changed source over ms; first sight jumps) and {"pulse": "<source>", "ms",
 ///          "from", "peak", "peak_at", "easing"} (rests at from, one up-and-back per change), both
-///          on real time (mod_ease.h); "back_out" joins the easing names. A Bar reads the float
+///          on real time (mod_ease.h); "back_out" joins the easing names, accepted wherever an
+///          easing is (see Easing::BackOut for where its overshoot shows). A Bar reads the float
 ///          form of a bind that an ease / pulse publishes (sub-unit fill steps), and a moving
 ///          ease / pulse keeps the page republishing at anim_hz. Older runtimes read the keys as
 ///          an empty terms entry (publishes 0).

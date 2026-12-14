@@ -3,7 +3,10 @@
 // Runtime 27 eased values: the derived "ease" and "pulse" forms (mod_ease.h, driven here with
 // explicit time points, no ModRuntime and no real clock) and a Bar drawn from the float form of its
 // bind.
+#include <array>
 #include <chrono>
+#include <cmath>
+#include <memory>
 #include <optional>
 #include <string>
 #include <catch2/catch_approx.hpp>
@@ -315,4 +318,73 @@ TEST_CASE("DSMod runtime 27: an eased Bar clamps to the bar",
     under.ints["bar.eased"] = 0;
     under.floats["bar.eased"] = -3.5;
     REQUIRE(BarFill(eased, under) == 0);
+}
+
+TEST_CASE("DSMod runtime 27: a back_out group slide overshoots inside its group box only",
+          "[dsmod][runtime27][ease][anim]") {
+    constexpr u32 Gray = 0xFF404040u;
+    const std::array<s32, 4> box{50, 10, 100, 20};
+    auto anim = std::make_shared<WidgetAnim>();
+    anim->key = "g";
+    anim->from = WidgetAnim::From::Right;
+    anim->easing = Easing::BackOut;
+    anim->has_box = true;
+    anim->box = box;
+
+    Manifest manifest;
+    manifest.background = Black;
+    Page page;
+    Widget backdrop;
+    backdrop.type = WidgetType::Rect;
+    backdrop.rect = {0, 0, 200, 40};
+    backdrop.bg = Gray;
+    backdrop.color = 0;
+    page.widgets.push_back(backdrop);
+    Widget member;
+    member.type = WidgetType::Rect;
+    member.rect = box;
+    member.bg = White;
+    member.color = 0;
+    member.anim = anim;
+    page.widgets.push_back(member);
+
+    // The offset ModRuntime::BuildRenderExtras gives a right slide at this point of its move.
+    const float e = ApplyEasing(Easing::BackOut, 0.58f);
+    REQUIRE(e > 1.09f);
+    const s32 dx = static_cast<s32>(std::lround(static_cast<float>(box[2]) * (1.0f - e)));
+    REQUIRE(dx == -10);
+
+    RenderAnimGroup group;
+    group.key = "g";
+    group.box = box;
+    group.dx = dx;
+    group.shown = true;
+    group.moving = true;
+    RenderExtras extras;
+    extras.groups.push_back(group);
+
+    Canvas canvas;
+    canvas.Resize(200, 40);
+    RenderPage(canvas, manifest, page, StateSnapshot{}, {}, {}, nullptr, {}, {}, nullptr, nullptr,
+               {}, nullptr, &extras);
+    const auto at = [&canvas](s32 x, s32 y) {
+        return canvas.Pixels()[static_cast<size_t>(y) * canvas.Width() + static_cast<size_t>(x)];
+    };
+    // Outside the group box nothing of the group is drawn, though it sits 10 px left of its rest.
+    for (s32 y = 0; y < 40; ++y) {
+        for (s32 x = 0; x < 200; ++x) {
+            const bool inside = x >= box[0] && x < box[0] + box[2] && y >= box[1] &&
+                                y < box[1] + box[3];
+            if (!inside) {
+                REQUIRE(at(x, y) == Gray);
+            }
+        }
+    }
+    // Inside: the overshot group up to its moved right edge, then the strip it uncovered.
+    for (s32 x = box[0]; x < box[0] + box[2] + dx; ++x) {
+        REQUIRE(at(x, 20) == White);
+    }
+    for (s32 x = box[0] + box[2] + dx; x < box[0] + box[2]; ++x) {
+        REQUIRE(at(x, 20) == Gray);
+    }
 }
