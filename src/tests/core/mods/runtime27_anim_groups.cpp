@@ -220,3 +220,83 @@ TEST_CASE("DSMod runtime 27: a rising group draws below its box, inside the grow
     REQUIRE(PixelAt(canvas, 15, 28) == Fill);
     REQUIRE(PixelAt(canvas, 15, 33) == Bg);
 }
+
+TEST_CASE("DSMod runtime 27: anim box_alt parses; absent, malformed or unsized leaves it unset",
+          "[dsmod][runtime27][anim_groups][canvas_alt]") {
+    const Manifest m = Parse(R"({"format":1,"pages":[{"id":"p","widgets":[],
+        "anim_groups":[
+          {"group":"a","bind":"g","box":[0,0,40,30],"box_alt":[0,30,30,30]},
+          {"group":"b","bind":"g","box":[0,0,40,30]},
+          {"group":"c","bind":"g","box":[0,0,40,30],"box_alt":[0,30,30]},
+          {"group":"d","bind":"g","box":[0,0,40,30],"box_alt":[0,30,0,30]}]}]})");
+    const Page& page = m.pages[0];
+    REQUIRE(page.anim_groups.size() == 4);
+    REQUIRE(page.anim_groups[0]->box_alt == std::array<s32, 4>{0, 30, 30, 30});
+    REQUIRE_FALSE(page.anim_groups[1]->box_alt.has_value());
+    REQUIRE_FALSE(page.anim_groups[2]->box_alt.has_value());
+    REQUIRE_FALSE(page.anim_groups[3]->box_alt.has_value());
+}
+
+TEST_CASE("DSMod runtime 27: on the alternate canvas a group's members are not clipped",
+          "[dsmod][runtime27][anim_groups][canvas_alt]") {
+    Manifest manifest;
+    manifest.background = Bg;
+    const Manifest parsed = Parse(R"({"format":1,"canvas_w":40,"canvas_h":40,
+        "canvas_alt":{"w":30,"h":60,"when":"portrait"},
+        "pages":[{"id":"p",
+        "widgets":[{"type":"rect","rect":[10,10,10,10],"rect_alt":[5,40,10,10],
+                    "bg":"#FF00FF00","color":"#00000000","frame":0},
+                   {"type":"rect","rect":[60,10,10,10],"rect_alt":[5,40,10,10]}],
+        "anim_groups":[{"group":"card","bind":"g","from":"bottom","dist":4,"box":[0,0,40,30]},
+                       {"group":"side","bind":"g","from":"fade","box":[50,0,30,30],
+                        "box_alt":[0,30,30,30]}]}]})");
+    REQUIRE(parsed.canvas_alt_w == 30);
+    Page page = parsed.pages[0];
+    REQUIRE(page.widgets[0].anim.get() == page.anim_groups[0].get());
+    REQUIRE(page.widgets[1].anim.get() == page.anim_groups[1].get());
+    REQUIRE(AnimGroupBox(page.widgets, "card") == std::array<s32, 4>{0, 0, 40, 30});
+    REQUIRE(AnimGroupBox(page.widgets, "side") == std::array<s32, 4>{50, 0, 30, 30});
+
+    for (Widget& widget : page.widgets) {
+        if (widget.rect_alt) {
+            std::swap(widget.rect, *widget.rect_alt);
+        }
+    }
+    REQUIRE(page.widgets[0].rect == std::array<s32, 4>{5, 40, 10, 10});
+    REQUIRE_FALSE(AnimGroupHolds(page.anim_groups[0]->box, page.widgets[0]));
+    const auto card = AnimGroupBox(page.widgets, "card", true);
+    REQUIRE(card == std::array<s32, 4>{0, 0, 40, 50});
+    REQUIRE(AnimGroupHolds(card, page.widgets[0]));
+    REQUIRE(AnimGroupBox(page.widgets, "side", true) == std::array<s32, 4>{0, 30, 30, 30});
+
+    Canvas canvas;
+    canvas.Resize(30, 60);
+    StateSnapshot snapshot;
+    snapshot.ints["g"] = 1;
+    const WidgetAnim& anim = *page.widgets[0].anim;
+    const auto draw_box = AnimGroupDrawBox(anim, card);
+    REQUIRE(draw_box == std::array<s32, 4>{0, 0, 40, 54});
+    RenderExtras extras;
+    RenderAnimGroup rg;
+    rg.key = "card";
+    rg.box = draw_box;
+    rg.moving = true;
+    rg.shown = true;
+    AnimGroupPose(anim, draw_box, {0, 0, 0, 0}, 0.5f, rg);
+    REQUIRE(rg.dy == 2);
+    rg.alpha = 1.0f;
+    extras.groups.push_back(rg);
+    Page drawn = page;
+    drawn.widgets.resize(1);
+    REQUIRE(RenderPage(canvas, manifest, drawn, snapshot, {}, {}, nullptr, {}, {}, nullptr, nullptr,
+                       {}, nullptr, &extras));
+    REQUIRE(PixelAt(canvas, 10, 41) == Bg);
+    REQUIRE(PixelAt(canvas, 10, 42) == Fill);
+    REQUIRE(PixelAt(canvas, 10, 51) == Fill);
+    REQUIRE(PixelAt(canvas, 10, 52) == Bg);
+
+    extras.groups[0].box = AnimGroupDrawBox(anim, page.anim_groups[0]->box);
+    REQUIRE(RenderPage(canvas, manifest, drawn, snapshot, {}, {}, nullptr, {}, {}, nullptr, nullptr,
+                       {}, nullptr, &extras));
+    REQUIRE(PixelAt(canvas, 10, 45) == Bg);
+}

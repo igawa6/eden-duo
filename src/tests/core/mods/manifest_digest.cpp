@@ -387,6 +387,7 @@ std::string R(const WidgetAnim& o) {
     F(easing);
     F(has_box);
     F(box);
+    if (o.box_alt) { F(box_alt); } // runtime 27
     DUMP_END;
 }
 std::string R(const MapWidgetExtras::Group& o) {
@@ -1300,7 +1301,7 @@ void CheckLayouts() {
         {"MapWidgetExtras::Group", sizeof(MapWidgetExtras::Group), 112},
         {"MapWidgetExtras::LabelStyle", sizeof(MapWidgetExtras::LabelStyle), 24},
         {"MapWidgetExtras::Overlay", sizeof(MapWidgetExtras::Overlay), 200},
-        {"WidgetAnim", sizeof(WidgetAnim), 144}, // runtime 27: dist
+        {"WidgetAnim", sizeof(WidgetAnim), 160}, // runtime 27: dist, box_alt
         {"Action", sizeof(Action), 824}, // runtime 25: zoom_factor
         {"ActionValue", sizeof(ActionValue), 56},
         {"DataPoint", sizeof(DataPoint), 368},
