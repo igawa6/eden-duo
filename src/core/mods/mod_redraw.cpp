@@ -348,8 +348,7 @@ u64 ModRuntime::WidgetDependencyHash(const Widget& w, const StateSnapshot& s,
     // Runtime 27: a Bar bound to an ease/pulse derived value fills by its float form (sub-unit
     // steps), which `add` above skips when the int form exists; fold the float at 1/1024 unit
     // too (a coarser step skips fill changes and the settled frame on a small-span bar).
-    if (w.type == WidgetType::Bar && !w.bind.empty() && !manifest.derived.empty() &&
-        IsMotionDerived(manifest.derived, w.bind)) {
+    if (w.type == WidgetType::Bar && !w.bind.empty() && manifest.IsMotionBind(w.bind)) {
         if (const auto it = s.floats.find(w.bind); it != s.floats.end()) {
             fold(MixHash(static_cast<u64>(std::llround(it->second * 1024.0))) ^ 5);
         }

@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -124,6 +125,34 @@ TEST_CASE("DSMod runtime 27: ease and pulse entries parse, plain derived entries
     REQUIRE(IsMotionDerived(m.derived, "a"));
     REQUIRE_FALSE(IsMotionDerived(m.derived, "d"));
     REQUIRE_FALSE(IsMotionDerived(m.derived, "src"));
+}
+
+TEST_CASE("DSMod runtime 27: the manifest lists its ease / pulse names once, at parse",
+          "[dsmod][runtime27][ease]") {
+    const auto json = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[]}],
+        "derived":[
+          {"name":"z","pulse":"src"},
+          {"name":"a","ease":"src"},
+          {"name":"d","terms":[["src",1]]},
+          {"name":"a","ease":"other"}]})");
+    Manifest m;
+    REQUIRE(ParseDualScreenManifest(json, m));
+    REQUIRE(m.motion_derived == std::vector<std::string>{"a", "z"});
+    REQUIRE(m.IsMotionBind("a"));
+    REQUIRE(m.IsMotionBind("z"));
+    REQUIRE_FALSE(m.IsMotionBind("d"));
+    REQUIRE_FALSE(m.IsMotionBind("src"));
+
+    // A reload whose manifest drops the entries drops them from the list too.
+    const auto plain = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[]}],
+        "derived":[{"name":"a","terms":[["src",1]]}]})");
+    Manifest reloaded;
+    REQUIRE(PrepareDualScreenManifestReload(plain, m, reloaded));
+    REQUIRE(reloaded.motion_derived.empty());
+    REQUIRE_FALSE(reloaded.IsMotionBind("a"));
+
+    Manifest empty;
+    REQUIRE_FALSE(empty.IsMotionBind("a"));
 }
 
 TEST_CASE("DSMod runtime 27: ease jumps on first sight", "[dsmod][runtime27][ease]") {
@@ -279,6 +308,7 @@ TEST_CASE("DSMod runtime 27: a Bar fills by the float form of an eased bind",
     DerivedPoint d = EaseEntry(200);
     d.name = "bar.eased";
     eased.derived.push_back(d);
+    eased.IndexMotionDerived();
 
     StateSnapshot at61;
     at61.ints["bar.eased"] = 61;
@@ -310,6 +340,7 @@ TEST_CASE("DSMod runtime 27: an eased Bar clamps to the bar",
     DerivedPoint d = EaseEntry(200);
     d.name = "bar.eased";
     eased.derived.push_back(d);
+    eased.IndexMotionDerived();
     StateSnapshot over;
     over.ints["bar.eased"] = 95;
     over.floats["bar.eased"] = 95.5;

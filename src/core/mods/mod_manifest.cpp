@@ -2198,6 +2198,7 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
     if (json.contains("derived")) {
         ParseDerived(json.at("derived"), manifest.derived);
     }
+    manifest.IndexMotionDerived();
     if (json.contains("enforce")) {
         for (const auto& e : json.at("enforce")) {
             EnforceRule rule;
@@ -2775,6 +2776,7 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
                 }
                 if (data_json->contains("derived")) {
                     ParseDerived(data_json->at("derived"), manifest.derived);
+                    manifest.IndexMotionDerived();
                 }
                 // Symbols let a manifest stay version-independent: only this file changes per
                 // build.
@@ -2995,6 +2997,7 @@ void ModRuntime::ReloadManifest() {
             }
             if (dj->contains("derived")) {
                 ParseDerived(dj->at("derived"), manifest.derived);
+                manifest.IndexMotionDerived();
             }
             if (dj->contains("sprite_map")) {
                 manifest.sprite_map.clear();

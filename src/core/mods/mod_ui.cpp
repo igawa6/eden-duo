@@ -1408,8 +1408,8 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
         // Runtime 27: a Bar bound to an ease/pulse derived value reads the float form of its bind
         // (see DrawBar); any other widget or bind leaves it empty.
         std::optional<f64> value_exact;
-        if (widget.type == WidgetType::Bar && !widget.bind.empty() && !manifest.derived.empty() &&
-            IsMotionDerived(manifest.derived, widget.bind)) {
+        if (widget.type == WidgetType::Bar && !widget.bind.empty() &&
+            manifest.IsMotionBind(widget.bind)) {
             if (const auto it = snapshot.floats.find(widget.bind); it != snapshot.floats.end()) {
                 value_exact = it->second;
             }

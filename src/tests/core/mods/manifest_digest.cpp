@@ -1157,6 +1157,7 @@ std::string DumpManifest(const Manifest& o) {
         F(dump_registry);
         F(uses_clock_keys);
         F(uses_host_keys);
+        F(motion_derived);
         F(describe_string);
         F(valid);
         dd.out += std::format(" asset_dir={}", o.asset_dir ? "set" : "null");
@@ -1295,7 +1296,7 @@ void CheckLayouts() {
     };
     // clang-format off
     const Size sizes[] = {
-        {"Manifest", sizeof(Manifest), 2488}, // runtime 25: canvas_alt_w/_h/_when
+        {"Manifest", sizeof(Manifest), 2512}, // runtime 25: canvas_alt_*; 27: motion_derived
         {"Page", sizeof(Page), 160},
         {"Widget", sizeof(Widget), 2376}, // runtime 25: rect_alt, wrap_width_alt, src_hold
         {"ChartSpec", sizeof(ChartSpec), 64},
