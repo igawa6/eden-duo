@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "core/mods/mod_module_swap.h"
+
 namespace Core::Mods::ModuleRestart {
 
 /// Ticks that must pass between two restarts. A restart that fails again at once leaves the
@@ -27,10 +29,13 @@ struct State {
 };
 
 enum class Decision {
-    Idle,   ///< nothing was requested
-    Ignore, ///< requested, but the module has no error to clear: dropped
-    Wait,   ///< requested too soon after the last restart: stays pending
-    Run,    ///< shut down, clear the error, initialise again
+    Idle,     ///< nothing was requested
+    Ignore,   ///< requested, but the module has no error to clear: dropped
+    Wait,     ///< requested too soon after the last restart: stays pending
+    Held,     ///< the guest bridge is busy (ModuleSwap::Hold::BridgeBusy): stays pending
+    Refuse,   ///< guest hooks are installed (ModuleSwap::Hold::HooksInstalled): dropped
+    Deferred, ///< the guest could not be stopped for the shutdown: stays pending as it was
+    Run,      ///< shut down, clear the error, initialise again
 };
 
 /// The action handler: a flag and nothing else. Two presses in one tick are one request.
@@ -40,13 +45,22 @@ inline void Request(State& s) {
 
 /// `has_error`: module_error is set and no module instance is running (the state the error page
 /// is shown in). A healthy module, or a package without a module, has no error: never restarted.
-[[nodiscard]] inline Decision Poll(State& s, std::uint64_t tick, bool has_error) {
+/// `hold`: ModRuntime::ModuleSwapHold, the same guards the console "reload" goes through.
+[[nodiscard]] inline Decision Poll(State& s, std::uint64_t tick, bool has_error,
+                                   ModuleSwap::Hold hold = ModuleSwap::Hold::None) {
     if (!s.pending) {
         return Decision::Idle;
     }
     if (!has_error) {
         s.pending = false;
         return Decision::Ignore;
+    }
+    if (hold == ModuleSwap::Hold::HooksInstalled) {
+        s.pending = false;
+        return Decision::Refuse;
+    }
+    if (hold == ModuleSwap::Hold::BridgeBusy) {
+        return Decision::Held;
     }
     if (s.ran_once && tick - s.last_tick < MinGapTicks) {
         return Decision::Wait;
@@ -65,6 +79,25 @@ inline void NoteErrorBind(State& s, std::size_t from_page, std::size_t to_page, 
     if (into_error && from_page != to_page) {
         s.return_page = from_page;
     }
+}
+
+/// One poll in the order ModRuntime::PollModuleRestart runs it: Poll with the guards, then
+/// `shutdown` (RunWithGuestStopped around ShutdownGameModule; false when the guest could not be
+/// stopped), then `start` (clear module_error, InitializeGameModule). Run only when `start` ran.
+template <class Shutdown, class Start>
+[[nodiscard]] Decision Step(State& s, std::uint64_t tick, bool has_error, ModuleSwap::Hold hold,
+                            Shutdown&& shutdown, Start&& start) {
+    const State before_poll = s;
+    const Decision decision = Poll(s, tick, has_error, hold);
+    if (decision != Decision::Run) {
+        return decision;
+    }
+    if (!shutdown()) {
+        s = before_poll;
+        return Decision::Deferred;
+    }
+    start();
+    return Decision::Run;
 }
 
 /// A restart worked only when InitializeGameModule left no error and a running instance. A failed

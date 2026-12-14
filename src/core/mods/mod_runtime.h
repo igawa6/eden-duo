@@ -1336,6 +1336,9 @@ private:
     /// "module_error" bind left (mod_restart.h). PollModuleRestart runs it at the top of a tick.
     ModuleRestart::State module_restart;
     void PollModuleRestart(StateSnapshot& snapshot); // mod_module_host.cpp
+    /// The guards (mod_module_swap.h) both ReloadManifest and PollModuleRestart check before they
+    /// shut the module down. The caller holds guest_bridge_mutex. mod_module_host.cpp.
+    ModuleSwap::Hold ModuleSwapHold() const;
     /// Evaluates every manifest.page_binds entry once this tick's snapshot (points, derived,
     /// flags, interaction state) is complete: arms, edge-detects, and fires the matching branch's
     /// page switch (as RunAction would for a tapped `page` action, with no tap origin) -- deferred

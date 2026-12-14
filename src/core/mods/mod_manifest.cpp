@@ -2894,14 +2894,16 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
 /// Console "reload" (dev-tools builds only).
 void ModRuntime::ReloadManifest() {
     std::scoped_lock bridge_lock{guest_bridge_mutex};
-    if (system.GetDualScreenGuestMailbox().second != 0) {
+    switch (ModuleSwapHold()) {
+    case ModuleSwap::Hold::HooksInstalled:
         LOG_WARNING(Core,
                     "DSMod: restart the game to replace a package with installed guest hooks");
         return;
-    }
-    if (call_state != CallState::Idle || !spy_armed.empty()) {
+    case ModuleSwap::Hold::BridgeBusy:
         LOG_WARNING(Core, "DSMod reload skipped: guest bridge is active; retry after it completes");
         return;
+    case ModuleSwap::Hold::None:
+        break;
     }
     if (!manifest.asset_dir) {
         LOG_WARNING(Core, "DSMod reload: no asset dir");

@@ -546,24 +546,46 @@ bool ModRuntime::ModuleTicksWhileHidden() const {
     return game_module->Extensions() && game_module->Extensions()->on_action;
 }
 
+ModuleSwap::Hold ModRuntime::ModuleSwapHold() const {
+    return ModuleSwap::Check(system.GetDualScreenGuestMailbox().second != 0,
+                             call_state == CallState::Idle, !spy_armed.empty());
+}
+
 void ModRuntime::PollModuleRestart(StateSnapshot& snapshot) {
     // Runtime 27: "restart_module". Only a module that failed is restarted: module_error set and
     // no instance running (the module was shut down when it failed). A package with no module, or
     // a healthy one, has no error, so the request is dropped.
+    if (!module_restart.pending) {
+        return;
+    }
+    std::scoped_lock bridge_lock{guest_bridge_mutex};
     const bool has_error = !module_error.empty() && !game_module_instance;
-    switch (ModuleRestart::Poll(module_restart, tick_count, has_error)) {
+    const auto decision = ModuleRestart::Step(
+        module_restart, tick_count, has_error, ModuleSwapHold(),
+        [this] { return RunWithGuestStopped([this] { ShutdownGameModule(); }); },
+        [this] {
+            LOG_INFO(Core, "DSMod: restarting the module after: {}", module_error);
+            module_error.clear();
+            InitializeGameModule();
+        });
+    switch (decision) {
     case ModuleRestart::Decision::Idle:
     case ModuleRestart::Decision::Wait:
+    case ModuleRestart::Decision::Held:
         return;
     case ModuleRestart::Decision::Ignore:
         LOG_INFO(Core, "DSMod: restart_module ignored (no failed module)");
         return;
+    case ModuleRestart::Decision::Refuse:
+        LOG_WARNING(Core, "DSMod: restart_module refused: restart the game to reload a module "
+                          "with installed guest hooks");
+        return;
+    case ModuleRestart::Decision::Deferred:
+        LOG_WARNING(Core, "DSMod: restart_module deferred: guest suspension is busy");
+        return;
     case ModuleRestart::Decision::Run:
         break;
     }
-    LOG_INFO(Core, "DSMod: restarting the module after: {}", module_error);
-    module_error.clear();
-    InitializeGameModule(); // shuts down first (a no-op here); sets module_error again on failure
     if (!ModuleRestart::Succeeded(module_error.empty(), game_module_instance != nullptr)) {
         // Failed again: stay on the error page (module_error is set again, so the page shows the
         // new message). The bind is not re-armed and the font is left alone.
