@@ -6,6 +6,7 @@
 // and a Map's tint multiplies only its base picture (markers, labels, pins, overlays stay as
 // drawn). No tint keys: every draw is byte-identical to runtime 25.
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <set>
 #include <string>
@@ -16,6 +17,7 @@
 #include "core/mods/mod_ui.h"
 
 using namespace Core::Mods;
+using GpuQuad = VideoCore::DSMod::AuxRouting::Quad;
 
 namespace {
 constexpr u32 Red = 0xFFFF0000u, Green = 0xFF00FF00u, Blue = 0xFF0000FFu, White = 0xFFFFFFFFu;
@@ -116,7 +118,36 @@ struct TintMap {
         REQUIRE(RenderPage(canvas, manifest, page, s, images, views));
         return canvas;
     }
+    /// The same draw on the GPU path: the base picture's slot-0 quad.
+    GpuQuad DrawGpu(const StateSnapshot& base) const {
+        StateSnapshot s = base;
+        s.ints["pin0.x"] = 20;
+        s.ints["pin0.y"] = 50;
+        s.texts["pin0.img"] = "img.white";
+        Canvas canvas;
+        canvas.Resize(100, 100);
+        canvas.Clear(Black);
+        ViewState views;
+        views["m"].zoom = 1.0f;
+        const auto pic = white;
+        const ImageProvider images = [pic](const std::string&) { return pic; };
+        AuxDrawList draw_list;
+        REQUIRE(RenderPage(canvas, manifest, page, s, images, views, nullptr, {}, {}, &draw_list));
+        REQUIRE(draw_list.active);
+        const auto quad = std::ranges::find_if(
+            draw_list.quads, [](const auto& q) { return !q.solid && q.slot == 0; });
+        REQUIRE(quad != draw_list.quads.end());
+        REQUIRE(quad->map_fade);
+        return *quad;
+    }
 };
+
+/// The colour a quad's vertex tint multiplies a white texel to (as vulkan_dsmod_quad.frag and
+/// vulkan_dsmod_map_fade.frag do: rgb *= tint, a *= alpha).
+u32 QuadTint(const GpuQuad& q) {
+    const auto ch = [](float v) { return static_cast<u32>(std::lround(v * 255.0f)); };
+    return (ch(q.a) << 24) | (ch(q.r) << 16) | (ch(q.g) << 8) | ch(q.b);
+}
 } // namespace
 
 TEST_CASE("DSMod runtime 27: version", "[dsmod][runtime27][text-tint]") {
@@ -393,4 +424,53 @@ TEST_CASE("DSMod runtime 27: a Map's tint multiplies the base picture, not the m
     const Canvas c = map.Draw(s);
     REQUIRE(Px(c, 80, 80) == 0xFF402010u);
     REQUIRE(Px(c, 20, 50) == White);
+}
+
+TEST_CASE("DSMod runtime 27: a Map's tint reaches the GPU path's vertex colour, as on the CPU",
+          "[dsmod][runtime27][text-tint][map][gpu]") {
+    TintMap map;
+    // No tint: the map quad keeps its opaque white vertex colour.
+    {
+        const GpuQuad q = map.DrawGpu({});
+        REQUIRE(q.a == 1.0f);
+        REQUIRE(q.r == 1.0f);
+        REQUIRE(q.g == 1.0f);
+        REQUIRE(q.b == 1.0f);
+    }
+    // A plain tint: the quad's colour is the tint, the CPU paints the same colour.
+    map.page.widgets[0].tint = Red;
+    map.page.widgets[0].has_tint = true;
+    {
+        const GpuQuad q = map.DrawGpu({});
+        REQUIRE(q.a == 1.0f);
+        REQUIRE(q.r == 1.0f);
+        REQUIRE(q.g == 0.0f);
+        REQUIRE(q.b == 0.0f);
+        REQUIRE(QuadTint(q) == Px(map.Draw({}), 80, 80));
+    }
+    // A translucent tint carries its alpha into the quad's alpha.
+    map.page.widgets[0].tint = 0x80FFFFFFu;
+    REQUIRE(QuadTint(map.DrawGpu({})) == 0x80FFFFFFu);
+    // A bound tint selects by value on both paths.
+    map.page.widgets[0].has_tint = false;
+    map.page.widgets[0].tint_bind = "t";
+    map.page.widgets[0].tint_colors = {Green, Blue};
+    for (const s64 index : {0, 1}) {
+        StateSnapshot s;
+        s.ints["t"] = index;
+        REQUIRE(QuadTint(map.DrawGpu(s)) == (index == 0 ? Green : Blue));
+        REQUIRE(QuadTint(map.DrawGpu(s)) == Px(map.Draw(s), 80, 80));
+    }
+    // tint_blend: the blended colour on both paths.
+    map.page.widgets[0].tint_colors = {0xFF000000u, 0xFF804020u};
+    map.page.widgets[0].tint_blend = true;
+    StateSnapshot s;
+    s.floats["t"] = 0.5;
+    REQUIRE(QuadTint(map.DrawGpu(s)) == 0xFF402010u);
+    REQUIRE(QuadTint(map.DrawGpu(s)) == Px(map.Draw(s), 80, 80));
+    // The package's map opacity scales the tinted quad's alpha and leaves its colour.
+    map.manifest.map_style.opacity = 0.5f;
+    const GpuQuad q = map.DrawGpu(s);
+    REQUIRE(q.a == 0.5f);
+    REQUIRE(QuadTint(q) == 0x80402010u);
 }
