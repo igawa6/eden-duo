@@ -315,9 +315,11 @@ bool ModRuntime::DrivePageTransition(const StateSnapshot& snapshot, u64 sig, u32
         // 1. The page being left, frozen as it was on screen: the canvas already holds it after a
         //    CPU frame (or the previous target, when a transition is interrupted); otherwise
         //    (GPU path, HUD-only canvas) it is drawn once on the CPU.
+        //    Either way only when the canvas has the target size: a canvas switch in the same tick
+        //    leaves a resized, blank canvas behind.
         const bool reuse =
-            page_anim.active || (canvas_page == req.from && !canvas_hud &&
-                                 canvas.Width() == target_w && canvas.Height() == target_h);
+            (page_anim.active || (canvas_page == req.from && !canvas_hud)) &&
+            canvas.Width() == target_w && canvas.Height() == target_h;
         if (!reuse) {
             RenderPageTo(pages[req.from], snapshot, nullptr, nullptr, nullptr, nullptr);
         }

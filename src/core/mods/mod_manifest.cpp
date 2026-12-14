@@ -2976,6 +2976,7 @@ void ModRuntime::ReloadManifest() {
         // SelectCanvas re-derives and re-applies it from scratch (mod_redraw.cpp).
         canvas_alt_switch.active = false;
         canvas_alt_switch.pending = false;
+        canvas_alt_switch.pending_since = {};
         host_values.SetCanvasAlt(false); // runtime 26: follows the (now default) widgets
         derived_order_list = nullptr;
         shared_page.reset();
