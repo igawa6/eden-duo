@@ -472,7 +472,10 @@ struct RenderExtras {
 
 /// The box a widget group animates in: the first member's explicit box, else the union of the
 /// members' rects that have a size. {0,0,0,0} when the page has no such group.
-std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::string& key);
+/// Runtime 27: with `canvas_alt` (the manifest's canvas_alt is active, so rects are their
+/// rect_alt) a "box_alt" wins; a "box" without one grows to hold every sized member's rect.
+std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::string& key,
+                                bool canvas_alt = false);
 
 /// Runtime 27: a page "anim_groups" box holds this widget: its rect lies inside the box (an
 /// unsized text widget by its anchor point; an unsized rect / image spans the canvas, never held).

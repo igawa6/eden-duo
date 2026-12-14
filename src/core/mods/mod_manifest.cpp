@@ -903,6 +903,15 @@ std::shared_ptr<WidgetAnim> ParseAnimObject(const nlohmann::json& a) {
         }
         anim->has_box = anim->box[2] > 0 && anim->box[3] > 0;
     }
+    if (a.contains("box_alt") && a.at("box_alt").is_array() && a.at("box_alt").size() == 4) {
+        std::array<s32, 4> alt{};
+        for (size_t i = 0; i < 4; ++i) {
+            alt[i] = static_cast<s32>(ParseNumber(a.at("box_alt")[i]));
+        }
+        if (alt[2] > 0 && alt[3] > 0) {
+            anim->box_alt = alt;
+        }
+    }
     return anim;
 }
 
@@ -917,7 +926,8 @@ std::shared_ptr<const WidgetAnim> ParseWidgetAnim(const nlohmann::json& w) {
 /// Runtime 27: a page's "anim_groups". Each entry is an anim object whose "box" is required: it is
 /// both the group's box and the area that picks the members. A widget without its own "anim" whose
 /// rect lies inside the box joins the first entry that holds it (an unsized text widget by its
-/// anchor point; an unsized rect / image spans the canvas and joins none).
+/// anchor point; an unsized rect / image spans the canvas and joins none). Members are picked by
+/// their default-canvas rects; "box_alt" only sets the box while canvas_alt is active.
 void ParsePageAnimGroups(const nlohmann::json& page_json, Page& page) {
     if (!page_json.contains("anim_groups") || !page_json.at("anim_groups").is_array()) {
         return;

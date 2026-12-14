@@ -102,6 +102,11 @@ struct WidgetAnim {
     Easing easing{Easing::EaseOut};
     bool has_box{false};
     std::array<s32, 4> box{};
+    /// Runtime 27: "box_alt", the group's box while the manifest's canvas_alt is the active
+    /// canvas, as a widget's rect_alt is its rect there. Unset: on that canvas the box grows to
+    /// hold every sized member's rect, so members a rect_alt moved out of it are not clipped
+    /// (AnimGroupBox).
+    std::optional<std::array<s32, 4>> box_alt;
 };
 
 /// One side of a "page_binds" rule -- what to switch to. Same shape and defaults as a

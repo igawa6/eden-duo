@@ -439,23 +439,37 @@ bool WidgetHiddenHolding(const Widget& widget, const StateSnapshot& snapshot,
            (widget.hide_eq_on && hv == widget.hide_eq);
 }
 
-std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::string& key) {
+std::array<s32, 4> AnimGroupBox(const std::vector<Widget>& widgets, const std::string& key,
+                                bool canvas_alt) {
     s32 x0 = std::numeric_limits<s32>::max(), y0 = x0;
     s32 x1 = std::numeric_limits<s32>::min(), y1 = x1;
+    const auto add = [&](const std::array<s32, 4>& r) {
+        x0 = std::min(x0, r[0]);
+        y0 = std::min(y0, r[1]);
+        x1 = std::max(x1, r[0] + r[2]);
+        y1 = std::max(y1, r[1] + r[3]);
+    };
+    const std::array<s32, 4>* fixed = nullptr;
     for (const auto& w : widgets) {
         if (!w.anim || w.anim->key != key) {
             continue;
         }
-        if (w.anim->has_box) {
-            return w.anim->box;
+        if (canvas_alt && w.anim->box_alt) {
+            return *w.anim->box_alt;
+        }
+        if (w.anim->has_box && !fixed) {
+            if (!canvas_alt) {
+                return w.anim->box;
+            }
+            fixed = &w.anim->box;
         }
         if (w.rect[2] <= 0 || w.rect[3] <= 0) {
             continue;
         }
-        x0 = std::min(x0, w.rect[0]);
-        y0 = std::min(y0, w.rect[1]);
-        x1 = std::max(x1, w.rect[0] + w.rect[2]);
-        y1 = std::max(y1, w.rect[1] + w.rect[3]);
+        add(w.rect);
+    }
+    if (fixed) {
+        add(*fixed);
     }
     if (x1 <= x0 || y1 <= y0) {
         return {0, 0, 0, 0};
