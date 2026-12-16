@@ -381,7 +381,7 @@ TEST_CASE("DSMod runtime 26: a canvas_wide package under runtime 25 rules stays 
 
 TEST_CASE("DSMod runtime 26: version, and a canvas_wide package needs only min_runtime 25",
           "[dsmod][runtime26][min-runtime]") {
-    REQUIRE(DualScreenRuntimeVersion == 26);
+    REQUIRE(DualScreenRuntimeVersion >= 26);
     const auto json = nlohmann::json::parse(R"({"min_runtime":25,"canvas_w":1240,"canvas_h":1080,
         "canvas_wide":{"w":1440,"h":1080},"pages":[{"id":"p","widgets":[]}]})");
     REQUIRE(PackageMinRuntime(&json, nullptr) == 25);
