@@ -222,6 +222,10 @@ public:
     /// Register the current thread as a non CPU core thread.
     void RegisterHostThread(KThread* existing_thread = nullptr);
 
+    /// Eden Duo: switch the calling host thread from the thread object it was registered with to
+    /// a private dummy thread, so that object can be closed (and destroyed) from this thread.
+    void ReplaceHostThread();
+
     void RunOnGuestCoreProcess(std::string&& process_name, std::function<void()> func);
 
     std::jthread RunOnHostCoreProcess(std::string&& process_name, std::function<void()> func);
