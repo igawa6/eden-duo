@@ -6,7 +6,7 @@
 
 - Dual-screen runtime 26 for companion makers: a wide alternate canvas, `canvas_wide`, so one companion can bring a second layout for 4:3 and other wide screens next to its usual one. The wide layout is used only on screens clearly wider than the companion's own canvas, never on tall or square ones, and older Eden Duo versions simply keep the usual layout. Companions can also check which layout is showing with `@screen.canvas_alt`, and the built-in settings page follows the active layout.
 - Dual-screen runtime 27 for companion makers: values that ease smoothly to a new number or pulse once when they change, text that can grow and shrink, text colour that follows a game value, a tint for map pictures, a "Try again" button that restarts a companion that failed to start, animations for whole groups of widgets on a page, and package metadata up to 8 MiB for companions that need runtime 27. Older Eden Duo versions show these companions without the new effects or ask for an update.
-- The companion list that comes with the app adds the community companions released since 1.4.1: Hades II, FANTASY LIFE i: The Girl Who Steals Time, Kirby and the Forgotten Land and DRAGON BALL Sparking! ZERO.
+- The companion list that comes with the app adds the companions released since 1.4.1: Metroid Prime Remastered, Pokémon Mystery Dungeon: Rescue Team DX, Mario & Luigi: Brothership, Xenoblade Chronicles 3, FINAL FANTASY I to VI (Pixel Remaster), Hades II, FANTASY LIFE i: The Girl Who Steals Time, Kirby and the Forgotten Land, DRAGON BALL Sparking! ZERO and Sonic Racing CrossWorlds, so their games show the companion badge.
 
 **Updated**
 
