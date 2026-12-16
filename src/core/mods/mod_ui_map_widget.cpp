@@ -312,6 +312,11 @@ private:
     s32 iw{}, ih{};
     float img_l{}, img_t{};
     float dest_w{}, dest_h{};
+    /// Runtime 27: the widget's tint / tint_bind colour multiplying the base picture only
+    /// (opaque white: untinted). Overlays, markers, labels and pins never read it.
+    u32 base_tint{0xFFFFFFFFu};
+    /// The base picture's tint with the cross-fade's alpha (0..255) folded in.
+    [[nodiscard]] u32 fade_tint(u32 a) const;
     // Overlays.
     const MapWidgetExtras* map_extras{};
     MapDrawRecord* record = nullptr;
@@ -992,7 +997,19 @@ void GeometryMapDraw::DrawOverlays() {
     }
 }
 
+u32 GeometryMapDraw::fade_tint(u32 a) const {
+    const u32 alpha = (a * (base_tint >> 24) + 127) / 255; // base alpha 255: exactly `a`
+    return (alpha << 24) | (base_tint & 0x00FFFFFFu);
+}
+
 bool GeometryMapDraw::DrawBaseLayer() {
+    // Runtime 27: tint / tint_bind / tint_colors multiply the base picture (CPU and GPU paths,
+    // turned or not, a cross-fade's previous picture too); no tint keys = opaque white.
+    base_tint = WidgetTint(widget, snapshot, 0xFFFFFFFFu);
+    if (base_tint != 0xFFFFFFFFu) {
+        // A changed tint is a changed picture for the marker-only path (the value, not an address).
+        content = (content ^ base_tint) * 0x100000001B3ULL + 0x9E3779B97F4A7C15ULL;
+    }
     // Aspect-correct raster: the .geo is normalised 0..65535 on each axis, so an image
     // whose width:height equals span_x:span_y un-stretches it. Longest side capped to
     // keep the cache small; the visible crop is upscaled a little at high zoom.
@@ -1099,7 +1116,10 @@ bool GeometryMapDraw::DrawBaseLayer() {
                                             (ly + (vt - img_t) / dest_h * lh) / ph,
                                             (lx + (vr - img_l) / dest_w * lw) / pw,
                                             (ly + (vb - img_t) / dest_h * lh) / ph, vl, vt, vr - vl,
-                                            vb - vt, 1.0f, 1.0f, 1.0f, 1.0f, true});
+                                            vb - vt, static_cast<float>(base_tint >> 24) / 255.0f,
+                                            static_cast<float>((base_tint >> 16) & 0xFF) / 255.0f,
+                                            static_cast<float>((base_tint >> 8) & 0xFF) / 255.0f,
+                                            static_cast<float>(base_tint & 0xFF) / 255.0f, true});
             } else {
                 const s32 su = static_cast<s32>(level.x) +
                                static_cast<s32>(std::lround((vl - img_l) / dest_w * lw));
@@ -1111,7 +1131,7 @@ bool GeometryMapDraw::DrawBaseLayer() {
                     std::max<s32>(1, static_cast<s32>(std::lround((vb - vt) / dest_h * lh)));
                 // A flat composite cross-fading after a reveal: the previous picture
                 // underneath, the new one over it at the fade's alpha.
-                u32 tint = 0xFFFFFFFFu;
+                u32 tint = base_tint;
                 if (!composite_name.empty()) {
                     if (const auto f = snapshot.ints.find("@fade:" + composite_name);
                         f != snapshot.ints.end() && f->second < 1000) {
@@ -1121,10 +1141,10 @@ bool GeometryMapDraw::DrawBaseLayer() {
                             canvas.DrawImageRegion(static_cast<s32>(vl), static_cast<s32>(vt),
                                                    static_cast<s32>(vr - vl),
                                                    static_cast<s32>(vb - vt), *prev, su, sv, sw, sh,
-                                                   0xFFFFFFFFu);
+                                                   base_tint);
                             const u32 a =
                                 static_cast<u32>(std::clamp<s64>(f->second, 0, 1000) * 255 / 1000);
-                            tint = (a << 24) | 0x00FFFFFFu;
+                            tint = fade_tint(a);
                         }
                     }
                 }
@@ -1192,16 +1212,16 @@ void GeometryMapDraw::DrawTurnedBase(const std::string& key,
     }
     const s32 lx = static_cast<s32>(level.x), ly = static_cast<s32>(level.y);
     const s32 lw = static_cast<s32>(level.w), lh = static_cast<s32>(level.h);
-    u32 tint = 0xFFFFFFFFu;
+    u32 tint = base_tint;
     if (!composite_name.empty()) {
         if (const auto f = snapshot.ints.find("@fade:" + composite_name);
             f != snapshot.ints.end() && f->second < 1000) {
             const std::shared_ptr<const Image> prev = images(key + "#prev");
             add_content(prev.get());
             if (prev != nullptr && prev->w == drawn->w && prev->h == drawn->h) {
-                blit_turned(*prev, img_l, img_t, dest_w, dest_h, lx, ly, lw, lh, 0xFFFFFFFFu);
+                blit_turned(*prev, img_l, img_t, dest_w, dest_h, lx, ly, lw, lh, base_tint);
                 const u32 a = static_cast<u32>(std::clamp<s64>(f->second, 0, 1000) * 255 / 1000);
-                tint = (a << 24) | 0x00FFFFFFu;
+                tint = fade_tint(a);
             }
         }
     }
