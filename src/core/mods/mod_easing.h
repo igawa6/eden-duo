@@ -19,8 +19,8 @@ namespace Core::Mods {
 ///   - widget "anim" slides (right / left / top / bottom): the group moves past its rest by up to
 ///     about 10% of its box and comes back; it is still clipped to the group box, so the leading
 ///     edge is cut there and the trailing edge uncovers a strip of the box for those frames.
-///   - widget "anim" "widget:<id>": the clip rect grows past the group box by the same share (the
-///     group's own redraw still covers the group box only).
+///   - widget "anim" "widget:<id>": the clip rect is clamped to 0..1, so it never leaves the group
+///     box (AnimGroupPose).
 ///   - widget "anim" "fade", page transitions (slide / grow / shrink / fade, from an action or a
 ///     page bind): clamped to 0..1, so they reach the end at about 37% of the time and hold there.
 enum class Easing : u8 { Linear, EaseIn, EaseOut, EaseInOut, BackOut };

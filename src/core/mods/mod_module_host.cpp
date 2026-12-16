@@ -564,7 +564,15 @@ void ModRuntime::PollModuleRestart(StateSnapshot& snapshot) {
     const bool has_error = !module_error.empty() && !game_module_instance;
     const auto decision = ModuleRestart::Step(
         module_restart, tick_count, has_error, ModuleSwapHold(),
-        [this] { return RunWithGuestStopped([this] { ShutdownGameModule(); }); },
+        [this] {
+            // As ReloadManifest: the redraw worker reads module state (module_asset_worker in
+            // GetModuleImage), so it is stopped before the module goes away. It starts again on
+            // the next dispatched redraw (EnsureRedrawWorker).
+            return RunWithGuestStopped([this] {
+                StopRedrawWorker();
+                ShutdownGameModule();
+            });
+        },
         [this] {
             LOG_INFO(Core, "DSMod: restarting the module after: {}", module_error);
             module_error.clear();
