@@ -418,4 +418,10 @@ TEST_CASE("DSMod runtime 27: a back_out group slide overshoots inside its group 
     for (s32 x = box[0] + box[2] + dx; x < box[0] + box[2]; ++x) {
         REQUIRE(at(x, 20) == Gray);
     }
+    // A widget:<id> group grows its clip from the origin rect; an overshot e stops at the box.
+    WidgetAnim grow;
+    grow.from = WidgetAnim::From::Widget;
+    RenderAnimGroup grown;
+    AnimGroupPose(grow, box, {60, 15, 10, 10}, e, grown);
+    REQUIRE(grown.box == box);
 }

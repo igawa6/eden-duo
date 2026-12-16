@@ -650,9 +650,10 @@ void AnimGroupPose(const WidgetAnim& anim, const std::array<s32, 4>& box,
         // (no pixel scaling: it is the same "redraw the box, clipped" draw as the other
         // styles, just clipped to a smaller, moving rect while e < 1).
         const auto& o = origin_box;
-        const auto lerp = [e](s32 a, s32 b) {
+        // The clip never leaves the group box: an overshooting easing (back_out) is clamped.
+        const auto lerp = [t = std::clamp(e, 0.0f, 1.0f)](s32 a, s32 b) {
             return static_cast<s32>(
-                std::lround(static_cast<float>(a) + static_cast<float>(b - a) * e));
+                std::lround(static_cast<float>(a) + static_cast<float>(b - a) * t));
         };
         rg.box = {lerp(o[0], box[0]), lerp(o[1], box[1]), lerp(o[2], box[2]), lerp(o[3], box[3])};
         return;
