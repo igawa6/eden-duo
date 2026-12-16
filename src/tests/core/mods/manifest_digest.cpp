@@ -354,6 +354,13 @@ std::string R(const DerivedPoint& o) {
     F(countdown_now);
     F(expr);
     F(expr_program);
+    F(ease_source);
+    F(pulse_source);
+    F(motion_ms);
+    F(motion_easing);
+    F(pulse_from);
+    F(pulse_peak);
+    F(pulse_peak_at);
     DUMP_END;
 }
 std::string R(const ViewDefaultBinds& o) {
@@ -1150,6 +1157,7 @@ std::string DumpManifest(const Manifest& o) {
         F(dump_registry);
         F(uses_clock_keys);
         F(uses_host_keys);
+        F(motion_derived);
         F(describe_string);
         F(valid);
         dd.out += std::format(" asset_dir={}", o.asset_dir ? "set" : "null");
@@ -1288,7 +1296,7 @@ void CheckLayouts() {
     };
     // clang-format off
     const Size sizes[] = {
-        {"Manifest", sizeof(Manifest), 2488}, // runtime 25: canvas_alt_w/_h/_when
+        {"Manifest", sizeof(Manifest), 2512}, // runtime 25: canvas_alt_*; 27: motion_derived
         {"Page", sizeof(Page), 160},
         {"Widget", sizeof(Widget), 2376}, // runtime 25: rect_alt, wrap_width_alt, src_hold
         {"ChartSpec", sizeof(ChartSpec), 64},
@@ -1307,7 +1315,7 @@ void CheckLayouts() {
         {"ArrayFind", sizeof(ArrayFind), 32},
         {"PlayerFind", sizeof(PlayerFind), 24},
         {"TextScan", sizeof(TextScan), 32},
-        {"DerivedPoint", sizeof(DerivedPoint), 568},
+        {"DerivedPoint", sizeof(DerivedPoint), 664}, // runtime 27: ease_source, pulse_source, motion_ms/_easing, pulse_from/_peak/_peak_at
         {"DerivedPoint::CmpOperand", sizeof(DerivedPoint::CmpOperand), 48},
         {"MapRoom", sizeof(MapRoom), 80},
         {"MapArea", sizeof(MapArea), 320},

@@ -126,6 +126,23 @@ struct Manifest {
     /// Derived values, evaluated every tick after sampling. Manifest and data file both declare
     /// them; a data-file entry replaces a manifest entry of the same name.
     std::vector<DerivedPoint> derived;
+    /// Runtime 27: the names of the ease / pulse entries of `derived`, sorted, rebuilt by
+    /// IndexMotionDerived after every "derived" parse. A Bar asks IsMotionBind per draw instead of
+    /// scanning `derived`.
+    std::vector<std::string> motion_derived;
+    void IndexMotionDerived() {
+        motion_derived.clear();
+        for (const auto& d : derived) {
+            if (d.IsMotion()) {
+                motion_derived.push_back(d.name);
+            }
+        }
+        std::ranges::sort(motion_derived);
+        motion_derived.erase(std::ranges::unique(motion_derived).begin(), motion_derived.end());
+    }
+    [[nodiscard]] bool IsMotionBind(const std::string& bind) const {
+        return !motion_derived.empty() && std::ranges::binary_search(motion_derived, bind);
+    }
     /// Manifest top level "page_binds": edge-triggered automatic page switches driven by live
     /// state (DrivePageBinds, mod_pages.cpp).
     std::vector<PageBind> page_binds;

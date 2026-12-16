@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "common/common_types.h"
+#include "core/mods/mod_easing.h"
 #include "core/mods/mod_types_points.h"
 
 namespace Core::Mods {
@@ -54,27 +55,6 @@ using HapticOverride = s8;
 /// from paired widgets with "haptic": "off", and must also stop the refusal buzz.
 [[nodiscard]] constexpr HapticOverride RefusalHapticOverride(HapticOverride widget) {
     return widget == static_cast<HapticOverride>(HapticStrength::Off) ? widget : HapticOverride{-1};
-}
-
-/// Animation timing curves (cubic).
-enum class Easing : u8 { Linear, EaseIn, EaseOut, EaseInOut };
-[[nodiscard]] inline float ApplyEasing(Easing easing, float t) {
-    t = std::clamp(t, 0.0f, 1.0f);
-    switch (easing) {
-    case Easing::EaseIn:
-        return t * t * t;
-    case Easing::EaseOut: {
-        const float u = 1.0f - t;
-        return 1.0f - u * u * u;
-    }
-    case Easing::EaseInOut:
-        return t < 0.5f
-                   ? 4.0f * t * t * t
-                   : 1.0f - (-2.0f * t + 2.0f) * (-2.0f * t + 2.0f) * (-2.0f * t + 2.0f) / 2.0f;
-    case Easing::Linear:
-    default:
-        return t;
-    }
 }
 
 /// Grow/Shrink scale a page between the rect of the widget that opened it and the full canvas,

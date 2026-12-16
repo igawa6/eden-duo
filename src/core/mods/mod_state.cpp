@@ -35,6 +35,7 @@
 #include "common/scope_exit.h"
 #include "core/core.h"
 #include "core/hle/kernel/k_process.h"
+#include "core/mods/mod_ease.h"
 #include "core/mods/mod_expr.h"
 #include "core/mods/mod_runtime.h"
 #include "core/mods/mod_runtime_shared.h"
@@ -622,6 +623,9 @@ void ModRuntime::SampleState(StateSnapshot& out) {
 
 void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
     const auto& list = manifest.derived;
+    if (!volatile_only) {
+        derived_motion = false; // runtime 27: set again below while an ease / pulse is moving
+    }
     if (list.empty()) {
         return;
     }
@@ -674,6 +678,9 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
                     for (const auto& ref : d.expr_program->refs) {
                         wait = wait || waits(ref);
                     }
+                } else if (d.IsMotion()) {
+                    // Runtime 27: an ease / pulse waits for its source.
+                    wait = waits(d.ease_source.empty() ? d.pulse_source : d.ease_source);
                 } else {
                     for (const auto& term : d.terms) {
                         wait = wait || waits(term.first);
@@ -707,7 +714,8 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
             bool vol = is_volatile_key(d.name) || is_volatile_key(d.any_eq_array) ||
                        is_volatile_key(d.select) || is_volatile_key(d.select_then) ||
                        is_volatile_key(d.select_else) || is_volatile_key(d.hold_last_nonzero) ||
-                       is_volatile_key(d.hold_gate) ||
+                       is_volatile_key(d.hold_gate) || is_volatile_key(d.ease_source) ||
+                       is_volatile_key(d.pulse_source) ||
                        (!d.cmp_a.is_const && is_volatile_key(d.cmp_a.name)) ||
                        (!d.cmp_b.is_const && is_volatile_key(d.cmp_b.name));
             for (const auto& src : d.nonzero_sources)
@@ -749,6 +757,8 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
             if (!d.countdown_target.is_const)
                 one(d.countdown_target.name);
             one(d.countdown_now);
+            one(d.ease_source);
+            one(d.pulse_source);
             if (d.expr_program) {
                 for (const auto& ref : d.expr_program->refs)
                     one(ref);
@@ -791,6 +801,7 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
         snapshot.floats[name] = v;
         snapshot.ints[name] = static_cast<s64>(std::clamp(v, -9.2e18, 9.2e18));
     };
+    std::optional<std::chrono::steady_clock::time_point> motion_now; // read once, on first use
     for (const u32 i : derived_order) {
         if (volatile_only && derived_volatile[i] == 0) {
             // Inputs of a non-volatile value have not changed since this tick's first pass, so its
@@ -908,6 +919,23 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
                     }
                     publish(d.name, *v);
                 }
+                continue;
+            }
+            if (d.IsMotion()) {
+                // Runtime 27: eased / pulsed copy of a source, stepped on real time (mod_ease.h).
+                // The state is keyed by name like derived_held and cleared by ReloadManifest.
+                if (!motion_now) {
+                    motion_now = std::chrono::steady_clock::now();
+                }
+                EaseState& state = derived_ease[d.name];
+                const bool is_ease = !d.ease_source.empty();
+                const auto src = lookup(is_ease ? d.ease_source : d.pulse_source);
+                const auto v = is_ease ? EaseStep(state, src, *motion_now, d)
+                                       : PulseStep(state, src, *motion_now, d);
+                if (v) {
+                    publish(d.name, *v);
+                }
+                derived_motion = derived_motion || state.moving;
                 continue;
             }
             f64 sum = d.add;
