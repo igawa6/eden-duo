@@ -893,12 +893,8 @@ std::shared_ptr<const ChartSpec> ParseChartSpec(const nlohmann::json& w, const W
     return spec;
 }
 
-/// A widget's "anim" (null when absent or unusable).
-std::shared_ptr<const WidgetAnim> ParseWidgetAnim(const nlohmann::json& w) {
-    if (!w.contains("anim") || !w.at("anim").is_object()) {
-        return nullptr;
-    }
-    const auto& a = w.at("anim");
+/// One anim object: a widget's "anim" or a page's "anim_groups" entry (null when unusable).
+std::shared_ptr<WidgetAnim> ParseAnimObject(const nlohmann::json& a) {
     auto anim = std::make_shared<WidgetAnim>();
     anim->gate = ParseGate(a, "bind");
     if (anim->gate.Empty()) {
@@ -933,6 +929,9 @@ std::shared_ptr<const WidgetAnim> ParseWidgetAnim(const nlohmann::json& w) {
     if (a.contains("ms") && a.at("ms").is_number()) {
         anim->ms = static_cast<u32>(std::clamp(a.at("ms").get<f64>(), 0.0, 5000.0));
     }
+    if (a.contains("dist") && a.at("dist").is_number()) { // runtime 27
+        anim->dist = static_cast<u32>(std::clamp(a.at("dist").get<f64>(), 0.0, 4096.0));
+    }
     anim->easing = ParseEasing(a, "easing", Easing::EaseOut);
     if (a.contains("box") && a.at("box").is_array() && a.at("box").size() == 4) {
         for (size_t i = 0; i < 4; ++i) {
@@ -940,7 +939,65 @@ std::shared_ptr<const WidgetAnim> ParseWidgetAnim(const nlohmann::json& w) {
         }
         anim->has_box = anim->box[2] > 0 && anim->box[3] > 0;
     }
+    if (a.contains("box_alt") && a.at("box_alt").is_array() && a.at("box_alt").size() == 4) {
+        std::array<s32, 4> alt{};
+        for (size_t i = 0; i < 4; ++i) {
+            alt[i] = static_cast<s32>(ParseNumber(a.at("box_alt")[i]));
+        }
+        if (alt[2] > 0 && alt[3] > 0) {
+            anim->box_alt = alt;
+        }
+    }
     return anim;
+}
+
+/// A widget's "anim" (null when absent or unusable).
+std::shared_ptr<const WidgetAnim> ParseWidgetAnim(const nlohmann::json& w) {
+    if (!w.contains("anim") || !w.at("anim").is_object()) {
+        return nullptr;
+    }
+    return ParseAnimObject(w.at("anim"));
+}
+
+/// Runtime 27: a page's "anim_groups". Each entry is an anim object whose "box" is required: it is
+/// both the group's box and the area that picks the members. A widget without its own "anim" whose
+/// rect lies inside the box joins the first entry that holds it (an unsized text widget by its
+/// anchor point; an unsized rect / image spans the canvas and joins none). Members are picked by
+/// their default-canvas rects; "box_alt" only sets the box while canvas_alt is active.
+void ParsePageAnimGroups(const nlohmann::json& page_json, Page& page) {
+    if (!page_json.contains("anim_groups") || !page_json.at("anim_groups").is_array()) {
+        return;
+    }
+    for (const auto& a : page_json.at("anim_groups")) {
+        if (!a.is_object()) {
+            continue;
+        }
+        auto anim = ParseAnimObject(a);
+        if (!anim) {
+            continue;
+        }
+        if (!anim->has_box) {
+            LOG_WARNING(Core,
+                        "DSMod: page '{}' anim_groups entry '{}' without a sized \"box\" ignored",
+                        page.id, anim->key);
+            continue;
+        }
+        page.anim_groups.push_back(std::move(anim));
+    }
+    if (page.anim_groups.empty()) {
+        return;
+    }
+    for (auto& w : page.widgets) {
+        if (w.anim) {
+            continue; // a widget's own anim wins
+        }
+        for (const auto& g : page.anim_groups) {
+            if (AnimGroupHolds(g->box, w)) {
+                w.anim = g;
+                break;
+            }
+        }
+    }
 }
 
 /// One branch of a "page_binds" entry ("when_equal" / "when_not_equal"): the same transition keys
@@ -2040,6 +2097,7 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                     }
                 }
             }
+            ParsePageAnimGroups(page_json, page); // runtime 27
             manifest.pages.push_back(std::move(page));
         }
     }

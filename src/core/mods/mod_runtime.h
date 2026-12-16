@@ -256,6 +256,13 @@ namespace Core::Mods {
 ///          never decoded (the module failed at boot) is decoded after a good restart. At most
 ///          one restart per 60 ticks. Older runtimes drop
 ///          the unknown action kind, so the package declares "min_runtime": 27.
+///          Page "anim_groups": [{group, bind, from, ms, easing, box, dist}] -- one entry gives its
+///          anim to every widget without its own "anim" whose rect lies inside "box" (the first
+///          entry that holds a widget wins; ParsePageAnimGroups). Anim "dist": a right / left /
+///          top / bottom slide travels dist px with a fade instead of the box size, and its box
+///          grows by dist on that side (AnimGroupDrawBox). Anim "box_alt": the box while canvas_alt
+///          is active; without it a "box" grows there to hold every sized member's rect_alt
+///          (AnimGroupBox). Older runtimes ignore these keys: the widgets show without motion.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
