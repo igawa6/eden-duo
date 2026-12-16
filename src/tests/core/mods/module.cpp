@@ -115,6 +115,32 @@ TEST_CASE("DSMod module manifest over 4 MiB needs min_runtime 27", "[dsmod][modu
     REQUIRE(error.find("required reader") != std::string::npos);
 }
 
+TEST_CASE("DSMod module manifest size reads min_runtime from package.json next to dualscreen/",
+          "[dsmod][module][runtime27]") {
+    // package.json sits in the package folder, the parent of dualscreen/ (as Discover reads it).
+    using FileSys::VectorVfsDirectory;
+    using FileSys::VectorVfsFile;
+    std::string manifest = R"({"format":1,"title_id":"0100000000000001","requires_module":true)";
+    manifest += ",\"pad\":\"";
+    manifest.append(5 * 1024 * 1024, ' ');
+    manifest += "\"}";
+    const std::string package_json = R"({"name":"Test","version":"1.0.0","min_runtime":27})";
+    const auto package_file = std::make_shared<VectorVfsFile>(
+        std::vector<u8>{package_json.begin(), package_json.end()}, "package.json");
+    const auto package_dir = std::make_shared<VectorVfsDirectory>(
+        std::vector<FileSys::VirtualFile>{package_file}, std::vector<FileSys::VirtualDir>{},
+        "Test");
+    const auto manifest_file = std::make_shared<VectorVfsFile>(
+        std::vector<u8>{manifest.begin(), manifest.end()}, "manifest.json");
+    const auto assets = std::make_shared<VectorVfsDirectory>(
+        std::vector<FileSys::VirtualFile>{manifest_file}, std::vector<FileSys::VirtualDir>{},
+        "dualscreen", package_dir);
+    std::string error;
+    REQUIRE_FALSE(Core::Mods::GameModule::Load(assets, TitleId, BuildId, error));
+    REQUIRE(error.find("size limit") == std::string::npos);
+    REQUIRE(error.find("required reader") != std::string::npos);
+}
+
 TEST_CASE("DSMod native module rejects metadata mismatches", "[dsmod][module]") {
     const auto module = ReadFile(DSMOD_TEST_MODULE_PATH);
     const auto digest = Digest(module);

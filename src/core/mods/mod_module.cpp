@@ -201,7 +201,10 @@ std::unique_ptr<GameModule> GameModule::Load(FileSys::VirtualDir assets, u64 tit
         const auto raw = ReadBounded(manifest_file, MaxPackageMetadataBytes);
         const auto manifest = nlohmann::json::parse(raw);
         // Runtime 27: over 4 MiB only when the package declares min_runtime 27, as in Discover.
-        const auto package_json = ReadPackageJson(assets->GetFile("package.json"));
+        // package.json sits next to dualscreen/, as ReloadManifest and Discover read it.
+        const auto package_parent = assets->GetParentDirectory();
+        const auto package_json =
+            ReadPackageJson(package_parent ? package_parent->GetFile("package.json") : nullptr);
         if (!PackageMetadataFits(manifest_file,
                                  PackageMinRuntime(&manifest,
                                                    package_json ? &*package_json : nullptr))) {
