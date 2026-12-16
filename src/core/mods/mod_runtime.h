@@ -263,6 +263,8 @@ namespace Core::Mods {
 ///          grows by dist on that side (AnimGroupDrawBox). Anim "box_alt": the box while canvas_alt
 ///          is active; without it a "box" grows there to hold every sized member's rect_alt
 ///          (AnimGroupBox). Older runtimes ignore these keys: the widgets show without motion.
+///          Package metadata (package.json, manifest.json, per-build data json) may be up to 8 MiB
+///          when the package declares "min_runtime" 27 or higher; 4 MiB otherwise.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale

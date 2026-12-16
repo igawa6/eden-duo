@@ -29,7 +29,9 @@ object DualScreenPackageInstaller {
     private const val MAX_EXPANDED_BYTES = 1024L * 1024 * 1024
     private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
     private const val MAX_ENTRIES = 10000
-    private const val MAX_METADATA_BYTES = 4L * 1024 * 1024
+    private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
+    private const val MAX_METADATA_BYTES_BEFORE_27 = 4L * 1024 * 1024
+    private const val LARGE_METADATA_MIN_RUNTIME = 27L
     private const val PROGRESS_STEP = 256L * 1024
     private const val BACKUP_PREFIX = ".DualScreen-"
     private const val BACKUP_SUFFIX = ".backup"
@@ -715,6 +717,18 @@ object DualScreenPackageInstaller {
             JSONObject(manifestFile.readText(Charsets.UTF_8))
         } catch (e: Exception) {
             return failed(Error.InvalidMetadata, "$MANIFEST_JSON is not a JSON object (${e.message})")
+        }
+        val minRuntime = packageMinRuntime(manifestJson, packageJson)
+        if (minRuntime < LARGE_METADATA_MIN_RUNTIME) {
+            for ((name, file) in listOf(PACKAGE_JSON to packageFile, MANIFEST_JSON to manifestFile)) {
+                if (file.length() > MAX_METADATA_BYTES_BEFORE_27) {
+                    return failed(
+                        Error.ArchiveTooLarge,
+                        "$name is ${file.length()} bytes; over 4 MiB needs min_runtime " +
+                            "$LARGE_METADATA_MIN_RUNTIME (the package declares $minRuntime)"
+                    )
+                }
+            }
         }
 
         // package.json: the installer's identity for the archive.

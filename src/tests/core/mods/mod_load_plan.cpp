@@ -333,6 +333,10 @@ TEST_CASE("DSMod metadata and plans share exact bounded reads", "[dsmod][load-pl
         }
         return std::make_shared<FileSys::VectorVfsFile>(std::move(bytes));
     };
+    // Runtime 27: metadata is 8 MiB (4 MiB before); a 6 MiB manifest (the ACNH one is about 2 MiB
+    // and growing) reads, one byte past 8 MiB does not.
+    STATIC_REQUIRE(MaxPackageMetadataBytes == 8 * 1024 * 1024);
+    REQUIRE(ReadPackageJson(file(6 * 1024 * 1024)));
     REQUIRE(ReadPackageJson(file(MaxLoadPlanBytes + 1)));
     REQUIRE(ReadPackageJson(file(MaxPackageMetadataBytes)));
     REQUIRE_FALSE(ReadPackageJson(file(MaxPackageMetadataBytes + 1)));
@@ -352,6 +356,37 @@ TEST_CASE("DSMod metadata and plans share exact bounded reads", "[dsmod][load-pl
     };
     // A parseable prefix must not disguise a truncated file.
     REQUIRE_FALSE(ReadPackageJson(std::make_shared<ShortReadFile>()));
+}
+
+TEST_CASE("DSMod metadata over 4 MiB needs min_runtime 27", "[dsmod][load-plan]") {
+    const auto file = [](size_t size) {
+        return std::make_shared<FileSys::VectorVfsFile>(std::vector<u8>(size, ' '), "manifest.json");
+    };
+    constexpr size_t MiB = 1024 * 1024;
+    const auto declared = [](u32 manifest_runtime, u32 package_runtime) {
+        const auto manifest = nlohmann::json{{"min_runtime", manifest_runtime}};
+        const auto package = nlohmann::json{{"min_runtime", package_runtime}};
+        return PackageMinRuntime(&manifest, &package);
+    };
+
+    STATIC_REQUIRE(MaxPackageMetadataBytesBefore27 == 4 * MiB);
+    REQUIRE(PackageMetadataLimit(0) == 4 * MiB);
+    REQUIRE(PackageMetadataLimit(26) == 4 * MiB);
+    REQUIRE(PackageMetadataLimit(27) == 8 * MiB);
+    REQUIRE(PackageMetadataLimit(28) == 8 * MiB);
+
+    REQUIRE(PackageMetadataFits(file(4 * MiB), 0));
+    REQUIRE_FALSE(PackageMetadataFits(file(4 * MiB + 1), 0));
+    REQUIRE_FALSE(PackageMetadataFits(file(5 * MiB), declared(26, 0)));
+    REQUIRE_FALSE(PackageMetadataFits(file(5 * MiB), declared(26, 26)));
+    REQUIRE(PackageMetadataFits(file(5 * MiB), declared(27, 0)));
+    REQUIRE(PackageMetadataFits(file(5 * MiB), declared(0, 27)));
+    REQUIRE(PackageMetadataFits(file(5 * MiB), declared(26, 27)));
+    REQUIRE(PackageMetadataFits(file(8 * MiB), declared(27, 27)));
+    REQUIRE_FALSE(PackageMetadataFits(file(8 * MiB + 1), declared(27, 27)));
+    REQUIRE_FALSE(PackageMetadataFits(file(9 * MiB), declared(27, 27)));
+    REQUIRE_FALSE(PackageMetadataFits(file(9 * MiB), declared(26, 0)));
+    REQUIRE(PackageMetadataFits(nullptr, 0));
 }
 
 TEST_CASE("DSMod rejected reload preserves the current manifest", "[dsmod][load-plan][reload]") {
