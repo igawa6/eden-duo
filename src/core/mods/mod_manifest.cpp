@@ -2456,6 +2456,12 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                 if (a.contains("factor") && a.at("factor").is_number()) {
                     action.zoom_factor = a.at("factor").get<f64>();
                 }
+            } else if (kind == "restart_module") {
+                // Runtime 27: only sets a pending flag (RunAction); the next tick restarts a
+                // module that failed (PollModuleRestart, mod_module_host.cpp). A runtime before 27
+                // leaves an unknown kind as ActionKind::None and drops it, so a package using it
+                // must declare "min_runtime": 27 (PackageMinRuntime refuses it there).
+                action.kind = ActionKind::RestartModule;
             }
             if (action.kind != ActionKind::None) {
                 manifest.actions.emplace(name, std::move(action));
@@ -2959,14 +2965,16 @@ std::optional<Manifest> ModRuntime::Discover(System& system, u64 title_id,
 /// Console "reload" (dev-tools builds only).
 void ModRuntime::ReloadManifest() {
     std::scoped_lock bridge_lock{guest_bridge_mutex};
-    if (system.GetDualScreenGuestMailbox().second != 0) {
+    switch (ModuleSwapHold()) {
+    case ModuleSwap::Hold::HooksInstalled:
         LOG_WARNING(Core,
                     "DSMod: restart the game to replace a package with installed guest hooks");
         return;
-    }
-    if (call_state != CallState::Idle || !spy_armed.empty()) {
+    case ModuleSwap::Hold::BridgeBusy:
         LOG_WARNING(Core, "DSMod reload skipped: guest bridge is active; retry after it completes");
         return;
+    case ModuleSwap::Hold::None:
+        break;
     }
     if (!manifest.asset_dir) {
         LOG_WARNING(Core, "DSMod reload: no asset dir");
@@ -3141,6 +3149,7 @@ void ModRuntime::ReloadManifest() {
     symbol_cache.clear();
     method_info_cache.clear();
     page_bind_state.clear(); // re-arm cold against the fresh manifest.page_binds
+    module_restart = {};     // runtime 27: no pending restart or remembered page across a reload
     chart_sampler.Reset();   // runtime 17: chart keys follow the new pages
     ResetInteraction("reload");
     CancelAnimations("reload");
