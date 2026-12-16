@@ -29,6 +29,7 @@
 #include "core/mods/dsmod_module_extensions.h"
 #include "core/mods/mod_module.h"
 #include "core/mods/mod_package_io.h"
+#include "core/mods/mod_runtime.h"
 
 namespace Core::Mods {
 namespace {
@@ -196,8 +197,17 @@ std::unique_ptr<GameModule> GameModule::Load(FileSys::VirtualDir assets, u64 tit
         return nullptr;
     }
     try {
-        const auto raw = ReadBounded(assets->GetFile("manifest.json"), MaxPackageMetadataBytes);
+        const auto manifest_file = assets->GetFile("manifest.json");
+        const auto raw = ReadBounded(manifest_file, MaxPackageMetadataBytes);
         const auto manifest = nlohmann::json::parse(raw);
+        // Runtime 27: over 4 MiB only when the package declares min_runtime 27, as in Discover.
+        const auto package_json = ReadPackageJson(assets->GetFile("package.json"));
+        if (!PackageMetadataFits(manifest_file,
+                                 PackageMinRuntime(&manifest,
+                                                   package_json ? &*package_json : nullptr))) {
+            throw std::runtime_error("dual-screen manifest is over its size limit; a package over "
+                                     "4 MiB must declare \"min_runtime\": 27");
+        }
         if (!manifest.contains("module")) {
             if (manifest.value("requires_module", false)) {
                 throw std::runtime_error(

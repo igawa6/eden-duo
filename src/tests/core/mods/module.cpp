@@ -94,6 +94,27 @@ TEST_CASE("DSMod packages can require a native reader", "[dsmod][module]") {
     REQUIRE(error.find("required reader") != std::string::npos);
 }
 
+TEST_CASE("DSMod module manifest over 4 MiB needs min_runtime 27", "[dsmod][module][runtime27]") {
+    // Runtime 27: the same 4 / 8 MiB rule as discovery (PackageMetadataFits), keyed on min_runtime.
+    const auto padded = [](std::string_view min_runtime) {
+        std::string manifest = R"({"format":1,"title_id":"0100000000000001","requires_module":true)";
+        manifest += min_runtime;
+        manifest += ",\"pad\":\"";
+        manifest.append(5 * 1024 * 1024, ' ');
+        manifest += "\"}";
+        return MakeAssets(std::move(manifest), {});
+    };
+    std::string error;
+    REQUIRE_FALSE(Core::Mods::GameModule::Load(padded(""), TitleId, BuildId, error));
+    REQUIRE(error.find("size limit") != std::string::npos);
+    REQUIRE_FALSE(
+        Core::Mods::GameModule::Load(padded(R"(,"min_runtime":26)"), TitleId, BuildId, error));
+    REQUIRE(error.find("size limit") != std::string::npos);
+    REQUIRE_FALSE(
+        Core::Mods::GameModule::Load(padded(R"(,"min_runtime":27)"), TitleId, BuildId, error));
+    REQUIRE(error.find("required reader") != std::string::npos);
+}
+
 TEST_CASE("DSMod native module rejects metadata mismatches", "[dsmod][module]") {
     const auto module = ReadFile(DSMOD_TEST_MODULE_PATH);
     const auto digest = Digest(module);
