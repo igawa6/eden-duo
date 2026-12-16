@@ -459,12 +459,6 @@ struct KernelCore::Impl {
         (void)GetHostDummyThread(tls_data, existing_thread);
     }
 
-    void ReplaceHostThread() {
-        tls_data.current_thread = nullptr;
-        tls_data.thread = nullptr;
-        (void)GetHostDummyThread(tls_data, nullptr);
-    }
-
     [[nodiscard]] u32 GetCurrentHostThreadID() {
         auto const this_id = GetHostThreadId();
         if (!is_multicore && single_core_thread_id == this_id)
@@ -1117,10 +1111,6 @@ void KernelCore::RegisterCoreThread(std::size_t core_id) {
     impl->RegisterCoreThread(core_id);
 }
 
-void KernelCore::ReplaceHostThread() {
-    impl->ReplaceHostThread();
-}
-
 void KernelCore::RegisterHostThread(KThread* existing_thread) {
     impl->RegisterHostThread(existing_thread);
 
@@ -1153,12 +1143,6 @@ static std::jthread RunHostThreadFunc(KernelCore& kernel, KProcess* process, std
 
         // Run the callback.
         func_();
-
-        // Eden Duo: this is usually the last reference, and destroying the thread releases it to
-        // the process resource limit (and may finalize the process) under kernel light locks.
-        // Those locks are keyed by the current thread, which must not be the freed object: on a
-        // contended lock the other holder would wake a dead thread (exit crash on Android).
-        kernel.ReplaceHostThread();
 
         // Close the thread.
         // This will free the process if it is the last reference.
