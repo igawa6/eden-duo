@@ -3202,6 +3202,8 @@ private:
 
     void ProcessDirtyRegisters(u32 method, u32 argument);
 
+    void SetupRegisterClasses();
+
     void ConsumeSinkImpl(VideoCore::Host& system) override;
 
     void ProcessMethodCall(u32 method, u32 argument, u32 nonshadow_argument, bool is_last_call);
@@ -3247,6 +3249,14 @@ private:
     void RefreshParametersImpl();
 
     bool IsMethodExecutable(u32 method);
+
+    /// How a write to a register affects the dirty flags
+    enum class RegisterClass : u8 {
+        Tracked,    ///< Always sets its flags, even when the value does not change
+        ValueState, ///< Host state is a function of register values: equal writes change nothing
+        Dependency, ///< Read by ValueState updates but without flags of its own
+    };
+    std::array<RegisterClass, Regs::NUM_REGS> register_classes{};
 
     MemoryManager& memory_manager;
 

@@ -4,8 +4,10 @@
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <cstring>
 #include <optional>
+#include <utility>
 #include "common/assert.h"
 #include "common/bit_util.h"
 #include "common/scope_exit.h"
@@ -36,6 +38,7 @@ Maxwell3D::Maxwell3D(MemoryManager& memory_manager_)
 {
     dirty.flags.flip();
     InitializeRegisterDefaults();
+    SetupRegisterClasses();
     execution_mask.reset();
     for (size_t i = 0; i < execution_mask.size(); i++)
         execution_mask[i] = IsMethodExecutable(u32(i));
@@ -297,8 +300,61 @@ void Maxwell3D::ConsumeSinkImpl(VideoCore::Host& system) {
     method_sink.clear();
 }
 
+void Maxwell3D::SetupRegisterClasses() {
+#define SET_CLASS(field_name, register_class)                                                      \
+    std::fill_n(register_classes.begin() + MAXWELL3D_REG_INDEX(field_name),                        \
+                sizeof(regs.field_name) / (sizeof(u32)), RegisterClass::register_class)
+    // Never add here registers that point to memory (vertex and index buffers, render targets,
+    // descriptors, shaders): writing the same address again is how games announce new contents.
+    SET_CLASS(viewport_transform, ValueState);
+    SET_CLASS(viewports, ValueState);
+    SET_CLASS(viewport_scale_offset_enabled, ValueState);
+    SET_CLASS(scissor_test, ValueState);
+    SET_CLASS(depth_bias, ValueState);
+    SET_CLASS(depth_bias_clamp, ValueState);
+    SET_CLASS(slope_scale_depth_bias, ValueState);
+    SET_CLASS(blend_color, ValueState);
+    SET_CLASS(depth_bounds, ValueState);
+    SET_CLASS(depth_bounds_enable, ValueState);
+    SET_CLASS(depth_test_enable, ValueState);
+    SET_CLASS(depth_write_enabled, ValueState);
+    SET_CLASS(depth_test_func, ValueState);
+    SET_CLASS(stencil_enable, ValueState);
+    SET_CLASS(stencil_two_side_enable, ValueState);
+    SET_CLASS(stencil_front_ref, ValueState);
+    SET_CLASS(stencil_front_mask, ValueState);
+    SET_CLASS(stencil_front_func_mask, ValueState);
+    SET_CLASS(stencil_front_op, ValueState);
+    SET_CLASS(stencil_back_ref, ValueState);
+    SET_CLASS(stencil_back_mask, ValueState);
+    SET_CLASS(stencil_back_func_mask, ValueState);
+    SET_CLASS(stencil_back_op, ValueState);
+    SET_CLASS(gl_cull_face, ValueState);
+    SET_CLASS(gl_cull_test_enabled, ValueState);
+    SET_CLASS(gl_front_face, ValueState);
+    SET_CLASS(color_mask, ValueState);
+    SET_CLASS(color_mask_common, ValueState);
+    SET_CLASS(blend, ValueState);
+    SET_CLASS(blend_per_target, ValueState);
+    SET_CLASS(blend_per_target_enabled, ValueState);
+    // The blend enables also depend on the render target formats. The line widths, left out
+    // above, depend on line_anti_alias_enable.
+    SET_CLASS(blend.enable, Tracked);
+    SET_CLASS(depth_mode, Dependency);
+    SET_CLASS(iterated_blend, Dependency);
+#undef SET_CLASS
+}
+
 void Maxwell3D::ProcessDirtyRegisters(u32 method, u32 argument) {
-    regs.reg_array[method] = argument;
+    const bool changed = std::exchange(regs.reg_array[method], argument) != argument;
+    const RegisterClass register_class = register_classes[method];
+    if (register_class == RegisterClass::ValueState && !changed) {
+        return;
+    }
+    if (register_class == RegisterClass::Dependency && changed) [[unlikely]] {
+        dirty.flags.set();
+        return;
+    }
     for (auto const& table : dirty.tables)
         dirty.flags[table[method]] = true;
 }
