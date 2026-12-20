@@ -227,9 +227,19 @@ void PresentManager::RecreateFrame(Frame* frame, u32 width, u32 height, VkFormat
         storage_usage = VK_IMAGE_USAGE_STORAGE_BIT;
     }
 
+    // Without the list of view formats the driver has to allow for any of them, and Turnip then makes
+    // the image linear and uncompressed.
+    const std::array view_formats{swapchain.GetImageFormat(), image_view_format};
+    const VkImageFormatListCreateInfo format_list{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO_KHR,
+        .pNext = nullptr,
+        .viewFormatCount = view_formats[0] == view_formats[1] ? 1U : 2U,
+        .pViewFormats = view_formats.data(),
+    };
+
     frame->image = memory_allocator.CreateImage({
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .pNext = nullptr,
+        .pNext = device.IsKhrImageFormatListSupported() ? &format_list : nullptr,
         .flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = swapchain.GetImageFormat(),
