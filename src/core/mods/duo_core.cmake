@@ -68,6 +68,7 @@ target_sources(core PRIVATE
     mods/mod_launch_gate.h
     mods/dsmod_module_extensions.h
     mods/mod_module.h
+    mods/mod_snapshot_map.h
     mods/mod_types.h
     mods/mod_types_action.h
     mods/mod_types_composite.h
