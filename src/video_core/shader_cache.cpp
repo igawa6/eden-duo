@@ -70,11 +70,20 @@ bool ShaderCache::RefreshStages(std::array<u64, 6>& unique_hashes) {
             last_shaders_valid = false;
             return false;
         }
-        const ShaderInfo* shader_info{TryGet(*cpu_shader_addr)};
-        if (!shader_info) {
-            const u32 start_address{shader_config.offset};
-            GraphicsEnvironment env{*maxwell3d, *gpu_memory, program, base_addr, start_address};
-            shader_info = MakeShaderInfo(env, *cpu_shader_addr);
+        const u64 current_removal_count{removal_count.load(std::memory_order_acquire)};
+        StageLookup& last{stage_lookups[index]};
+        const ShaderInfo* shader_info{};
+        if (last.info && last.cpu_addr == *cpu_shader_addr &&
+            last.removal_count == current_removal_count) {
+            shader_info = last.info;
+        } else {
+            shader_info = TryGet(*cpu_shader_addr);
+            if (!shader_info) {
+                const u32 start_address{shader_config.offset};
+                GraphicsEnvironment env{*maxwell3d, *gpu_memory, program, base_addr, start_address};
+                shader_info = MakeShaderInfo(env, *cpu_shader_addr);
+            }
+            last = StageLookup{*cpu_shader_addr, current_removal_count, shader_info};
         }
         shader_infos[index] = shader_info;
         unique_hashes[index] = shader_info->unique_hash;
@@ -165,6 +174,7 @@ void ShaderCache::RemovePendingShaders() {
     // Linear growth anyways - maybe consider static_vector instead?
     boost::container::small_vector<ShaderInfo*, 16> removed_shaders;
     std::scoped_lock lock{lookup_mutex};
+    removal_count.fetch_add(1, std::memory_order_release);
     for (Entry* const entry : marked_for_removal) {
         removed_shaders.push_back(entry->data);
         auto const it = lookup_cache.find(entry->addr_start);
