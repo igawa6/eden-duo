@@ -59,6 +59,8 @@ struct ImageViewInOut {
     u32 index{};
     bool blacklist{};
     ImageViewId id{};
+    /// Format a typed storage descriptor views the image with, Invalid to use the image's own
+    PixelFormat storage_format{PixelFormat::Invalid};
 };
 
 struct AsyncDecodeContext {
@@ -449,6 +451,11 @@ private:
 
     bool ImageCanRescale(ImageBase& image);
     void InvalidateScale(Image& image);
+
+    /// Makes sure views with the passed format can be created on the image. Backends that create
+    /// images with a reduced list of view formats recreate the image here when it is not enough,
+    /// deleting its existing views. Returns true when that happened.
+    bool EnsureViewFormat(Image& image, PixelFormat view_format);
     bool ScaleUp(Image& image);
     bool ScaleDown(Image& image);
     u64 GetScaledImageSizeBytes(const ImageBase& image);

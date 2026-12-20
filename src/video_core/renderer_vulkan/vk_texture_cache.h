@@ -148,6 +148,24 @@ public:
         return view_formats[static_cast<std::size_t>(format)];
     }
 
+    /// Formats an image can be viewed with while it uses a reduced list of view formats
+    std::span<const VkFormat> NarrowViewFormats(PixelFormat format) const noexcept {
+        return narrow_view_formats[static_cast<std::size_t>(format)];
+    }
+
+    /// Returns true when an image has to be created with the reduced list of view formats.
+    ///
+    /// Turnip picks the memory layout from the list: formats with different compression disable
+    /// UBWC, and mixing BGR and RGB formats makes the whole image linear. The texture cache allows
+    /// views between all formats of a size, so every 32-bit render target and texture was linear.
+    [[nodiscard]] bool UsesNarrowViewFormats(const VideoCommon::ImageInfo& info) const;
+
+    /// Records that an image with the passed format needed the complete list of view formats
+    void NotifyWidenedImage(PixelFormat format);
+
+    /// Destroys an image and its views once the GPU and the texture cache are done with them
+    void RetireImage(vk::Image&& image, std::vector<vk::ImageView>&& views);
+
     void BarrierFeedbackLoop();
 
     bool IsFormatDitherable(VideoCore::Surface::PixelFormat format);
@@ -167,6 +185,16 @@ public:
     std::optional<BlockLinearUnswizzle2DBufferPass> bl2d_buffer_unswizzle_pass;
     const Settings::ResolutionScalingInfo& resolution;
     std::array<std::vector<VkFormat>, VideoCore::Surface::MaxPixelFormat> view_formats;
+    std::array<std::vector<VkFormat>, VideoCore::Surface::MaxPixelFormat> narrow_view_formats;
+    std::array<u32, VideoCore::Surface::MaxPixelFormat> num_widened_images{};
+
+    struct RetiredImage {
+        vk::Image image;
+        std::vector<vk::ImageView> views;
+        u64 tick = 0;
+        u32 frames = 0;
+    };
+    std::vector<RetiredImage> retired_images;
 
     static constexpr size_t indexing_slots = 8 * sizeof(size_t);
     std::array<vk::Buffer, indexing_slots> buffers{};
@@ -392,6 +420,13 @@ public:
 
     bool IsRescaled() const noexcept;
 
+    /// Returns true when a view with the passed format can be created on this image
+    [[nodiscard]] bool SupportsViewFormat(VideoCore::Surface::PixelFormat view_format) const;
+
+    /// Recreates the image with the complete list of view formats, keeping its contents.
+    /// All views and framebuffers of the image have to be deleted afterwards.
+    void WidenViewFormats();
+
     bool ScaleUp(bool ignore = false);
 
     bool ScaleDown(bool ignore = false);
@@ -408,6 +443,7 @@ private:
     Scheduler* scheduler{};
     TextureCacheRuntime* runtime{};
 
+    bool has_narrow_view_formats = false;
     vk::Image original_image;
     vk::Image scaled_image;
 

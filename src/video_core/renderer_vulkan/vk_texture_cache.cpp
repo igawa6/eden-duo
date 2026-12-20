@@ -215,9 +215,26 @@ constexpr VkBorderColor ConvertBorderColor(const std::array<float, 4>& color) {
     return image_ci;
 }
 
+/// Returns the same format with the opposite color encoding, or the format itself
+[[nodiscard]] constexpr PixelFormat SrgbCounterpart(PixelFormat format) {
+    switch (format) {
+    case PixelFormat::A8B8G8R8_UNORM:
+        return PixelFormat::A8B8G8R8_SRGB;
+    case PixelFormat::A8B8G8R8_SRGB:
+        return PixelFormat::A8B8G8R8_UNORM;
+    case PixelFormat::B8G8R8A8_UNORM:
+        return PixelFormat::B8G8R8A8_SRGB;
+    case PixelFormat::B8G8R8A8_SRGB:
+        return PixelFormat::B8G8R8A8_UNORM;
+    default:
+        return format;
+    }
+}
+
 [[nodiscard]] vk::Image MakeImage(const Device& device, const MemoryAllocator& allocator,
                                   const ImageInfo& info, std::span<const VkFormat> view_formats,
-                                  std::optional<VkFormat> format_override = {}) {
+                                  std::optional<VkFormat> format_override = {},
+                                  bool narrow_view_formats = false) {
     if (info.type == ImageType::Buffer) {
         return vk::Image{};
     }
@@ -228,6 +245,12 @@ constexpr VkBorderColor ConvertBorderColor(const std::array<float, 4>& color) {
         .viewFormatCount = static_cast<u32>(view_formats.size()),
         .pViewFormats = view_formats.data(),
     };
+    if (narrow_view_formats && device.IsFormatSupported(image_ci.format,
+                                                        VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT,
+                                                        FormatType::Optimal)) {
+        // Images with the complete list get this from any of their compatible formats
+        image_ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    }
     if (view_formats.size() > 1) {
         image_ci.flags |=
             VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
@@ -976,6 +999,18 @@ TextureCacheRuntime::TextureCacheRuntime(const Device& device_, Scheduler& sched
                 view_formats[index_a].push_back(view_info.format);
             }
         }
+        auto& narrow_formats = narrow_view_formats[index_a];
+        const auto add_narrow = [&](PixelFormat format, bool with_srgb) {
+            const VkFormat vk_format =
+                MaxwellToVK::SurfaceFormat(device, FormatType::Optimal, with_srgb, format).format;
+            if (std::ranges::find(narrow_formats, vk_format) == narrow_formats.end()) {
+                narrow_formats.push_back(vk_format);
+            }
+        };
+        // The format the image is created with goes first
+        add_narrow(image_format, false);
+        add_narrow(image_format, true);
+        add_narrow(SrgbCounterpart(image_format), true);
     }
 
     if (Settings::values.gpu_unswizzle_enabled.GetValue()) {
@@ -986,6 +1021,34 @@ TextureCacheRuntime::TextureCacheRuntime(const Device& device_, Scheduler& sched
 
 void TextureCacheRuntime::Finish() {
     scheduler.Finish();
+}
+
+bool TextureCacheRuntime::UsesNarrowViewFormats(const ImageInfo& info) const {
+    // Stop trying with formats that keep being reinterpreted, recreating images is not free
+    static constexpr u32 MAX_WIDENED_IMAGES = 32;
+    if (device.GetDriverID() != VK_DRIVER_ID_MESA_TURNIP ||
+        !device.IsKhrImageFormatListSupported() || resolution.active) {
+        return false;
+    }
+    return info.type == ImageType::e2D && info.num_samples == 1 &&
+           VideoCore::Surface::GetFormatType(info.format) ==
+               VideoCore::Surface::SurfaceType::ColorTexture &&
+           VideoCore::Surface::DefaultBlockWidth(info.format) == 1 &&
+           VideoCore::Surface::DefaultBlockHeight(info.format) == 1 &&
+           view_formats[static_cast<size_t>(info.format)].size() > 1 &&
+           num_widened_images[static_cast<size_t>(info.format)] < MAX_WIDENED_IMAGES;
+}
+
+void TextureCacheRuntime::NotifyWidenedImage(PixelFormat format) {
+    ++num_widened_images[static_cast<size_t>(format)];
+}
+
+void TextureCacheRuntime::RetireImage(vk::Image&& image, std::vector<vk::ImageView>&& views) {
+    retired_images.push_back(RetiredImage{
+        .image = std::move(image),
+        .views = std::move(views),
+        .tick = scheduler.CurrentTick(),
+    });
 }
 
 StagingBufferRef TextureCacheRuntime::UploadStagingBuffer(size_t size, bool deferred) {
@@ -1941,14 +2004,21 @@ void TextureCacheRuntime::TickFrame() {
     std::erase_if(pending_resolve_shadows, [this](const auto& pending) {
         return scheduler.IsFree(pending.first);
     });
+    // Outlives the views the texture cache has sentenced, which are kept for a number of frames
+    static constexpr u32 RETIRED_IMAGE_FRAMES = 16;
+    std::erase_if(retired_images, [this](RetiredImage& retired) {
+        return ++retired.frames > RETIRED_IMAGE_FRAMES && scheduler.IsFree(retired.tick);
+    });
 }
 
 Image::Image(TextureCacheRuntime& runtime_, const ImageInfo& info_, GPUVAddr gpu_addr_,
              VAddr cpu_addr_) try
     : VideoCommon::ImageBase(info_, gpu_addr_, cpu_addr_), scheduler{&runtime_.scheduler},
-      runtime{&runtime_},
+      runtime{&runtime_}, has_narrow_view_formats{runtime_.UsesNarrowViewFormats(info)},
       original_image(MakeImage(runtime_.device, runtime_.memory_allocator, info,
-                               runtime->ViewFormats(info.format))),
+                               has_narrow_view_formats ? runtime->NarrowViewFormats(info.format)
+                                                       : runtime->ViewFormats(info.format),
+                               {}, has_narrow_view_formats)),
       aspect_mask(ImageAspectMask(info.format)) {
     if (IsPixelFormatASTC(info.format) && !runtime->device.IsOptimalAstcSupported()) {
         switch (Settings::values.accelerate_astc.GetValue()) {
@@ -2441,6 +2511,102 @@ VkImageView Image::StorageImageView(s32 level) noexcept {
 
 bool Image::IsRescaled() const noexcept {
     return True(flags & ImageFlagBits::Rescaled);
+}
+
+bool Image::SupportsViewFormat(PixelFormat view_format) const {
+    if (!has_narrow_view_formats) {
+        return true;
+    }
+    const VkFormat vk_format =
+        MaxwellToVK::SurfaceFormat(runtime->device, FormatType::Optimal, true, view_format).format;
+    const auto formats = runtime->NarrowViewFormats(info.format);
+    return std::ranges::find(formats, vk_format) != formats.end();
+}
+
+void Image::WidenViewFormats() {
+    if (!has_narrow_view_formats) {
+        return;
+    }
+    LOG_DEBUG(Render_Vulkan, "Recreating {} image {}x{} with all its view formats", info.format,
+              info.size.width, info.size.height);
+    has_narrow_view_formats = false;
+    runtime->NotifyWidenedImage(info.format);
+
+    // Ends the render pass and realizes a deferred clear, both can be using the old image
+    scheduler->RequestOutsideRenderPassOperationContext();
+
+    vk::Image wide_image = MakeImage(runtime->device, runtime->memory_allocator, info,
+                                     runtime->ViewFormats(info.format));
+    // "initialized" is only set by uploads. An image first written by a full clear, a copy or a
+    // shader does not have it, but it is no longer waiting for its guest memory either.
+    if (initialized || False(flags & VideoCommon::ImageFlagBits::CpuModified)) {
+        initialized = true;
+        boost::container::small_vector<VkImageCopy, 16> copies;
+        for (s32 level = 0; level < info.resources.levels; ++level) {
+            const VkImageSubresourceLayers subresource{
+                .aspectMask = aspect_mask,
+                .mipLevel = static_cast<u32>(level),
+                .baseArrayLayer = 0,
+                .layerCount = static_cast<u32>(info.resources.layers),
+            };
+            copies.push_back(VkImageCopy{
+                .srcSubresource = subresource,
+                .srcOffset = {},
+                .dstSubresource = subresource,
+                .dstOffset = {},
+                .extent =
+                    {
+                        .width = (std::max)(info.size.width >> level, 1U),
+                        .height = (std::max)(info.size.height >> level, 1U),
+                        .depth = 1,
+                    },
+            });
+        }
+        scheduler->Record([src_image = *original_image, dst_image = *wide_image,
+                           aspect = aspect_mask, copies](vk::CommandBuffer cmdbuf) {
+            const VkImageSubresourceRange range{
+                .aspectMask = aspect,
+                .baseMipLevel = 0,
+                .levelCount = VK_REMAINING_MIP_LEVELS,
+                .baseArrayLayer = 0,
+                .layerCount = VK_REMAINING_ARRAY_LAYERS,
+            };
+            const auto make_barrier = [&range](VkImage image, VkAccessFlags src_access,
+                                               VkAccessFlags dst_access, VkImageLayout old_layout) {
+                return VkImageMemoryBarrier{
+                    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                    .pNext = nullptr,
+                    .srcAccessMask = src_access,
+                    .dstAccessMask = dst_access,
+                    .oldLayout = old_layout,
+                    .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                    .image = image,
+                    .subresourceRange = range,
+                };
+            };
+            const std::array pre_barriers{
+                make_barrier(src_image, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                             VK_IMAGE_LAYOUT_GENERAL),
+                make_barrier(dst_image, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                             VK_IMAGE_LAYOUT_UNDEFINED),
+            };
+            const auto post_barrier =
+                make_barrier(dst_image, VK_ACCESS_TRANSFER_WRITE_BIT,
+                             VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                             VK_IMAGE_LAYOUT_GENERAL);
+            cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                   VK_PIPELINE_STAGE_TRANSFER_BIT, 0, {}, {}, pre_barriers);
+            cmdbuf.CopyImage(src_image, VK_IMAGE_LAYOUT_GENERAL, dst_image,
+                             VK_IMAGE_LAYOUT_GENERAL, vk::Span(copies.data(), copies.size()));
+            cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                   VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, post_barrier);
+        });
+    }
+    runtime->RetireImage(std::exchange(original_image, std::move(wide_image)),
+                         std::exchange(storage_image_views, {}));
+    storage_image_views.resize(info.resources.levels);
 }
 
 bool Image::ScaleUp(bool ignore) {

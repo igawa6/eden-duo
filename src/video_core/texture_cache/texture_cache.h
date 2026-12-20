@@ -235,6 +235,13 @@ void TextureCache<P>::FillImageViews(std::span<ImageViewInOut> views, bool compu
                     image.scale_rating = 0;
                 }
             }
+            if (view.storage_format != PixelFormat::Invalid && view.id != NULL_IMAGE_VIEW_ID) {
+                const ImageViewBase& image_view = slot_image_views[view.id];
+                if (!image_view.IsBuffer() &&
+                    BytesPerBlock(image_view.format) == BytesPerBlock(view.storage_format)) {
+                    EnsureViewFormat(slot_images[image_view.image_id], view.storage_format);
+                }
+            }
         }
     } while (has_deleted_images || (blacklist && has_blacklisted));
 }
@@ -472,7 +479,10 @@ void TextureCache<P>::UpdateRenderTargets(bool is_clear) {
         }
         const ImageViewId depth_buffer_id = render_targets.depth_buffer_id;
         PrepareImageView(depth_buffer_id, true, is_clear && IsFullClear(depth_buffer_id));
-        return;
+        if (!flags[Dirty::RenderTargets]) {
+            return;
+        }
+        // Preparing an image can recreate it to copy an alias, which deletes the views bound here
     }
 
     const VideoCommon::RenderTargets previous_render_targets = render_targets;
@@ -491,6 +501,11 @@ void TextureCache<P>::UpdateRenderTargets(bool is_clear) {
     const ImageViewId depth_buffer_id = render_targets.depth_buffer_id;
 
     PrepareImageView(depth_buffer_id, true, is_clear && IsFullClear(depth_buffer_id));
+
+    if (flags[Dirty::RenderTargets]) {
+        // As above. An image is recreated once at most, so this ends.
+        return UpdateRenderTargets(is_clear);
+    }
 
     rt_active_mask = 0;
     rt_image_id = {};
@@ -796,6 +811,10 @@ bool TextureCache<P>::BlitImage(const Tegra::Engines::Fermi2D::Surface& dst,
         region.end.x = resolution.ScaleUp(region.end.x);
         region.end.y = resolution.ScaleUp(region.end.y);
     };
+
+    // Do this before creating any view, source and destination can be the same image
+    EnsureViewFormat(src_image, images.src_format);
+    EnsureViewFormat(dst_image, images.dst_format);
 
     // TODO: Deduplicate
     const std::optional src_base = src_image.TryFindBase(src.Address());
@@ -1541,6 +1560,21 @@ void TextureCache<P>::TickAsyncUnswizzle() {
 }
 
 template <class P>
+bool TextureCache<P>::EnsureViewFormat(Image& image, PixelFormat view_format) {
+    if constexpr (requires { image.WidenViewFormats(); }) {
+        if (image.SupportsViewFormat(view_format)) {
+            return false;
+        }
+        image.WidenViewFormats();
+        // Same requirements as a scale change: every view and framebuffer uses the old handle
+        InvalidateScale(image);
+        return true;
+    } else {
+        return false;
+    }
+}
+
+template <class P>
 bool TextureCache<P>::ScaleUp(Image& image) {
     const bool has_copy = image.HasScaled();
     const bool rescaled = image.ScaleUp();
@@ -2208,6 +2242,7 @@ ImageViewId TextureCache<P>::FindOrEmplaceImageView(ImageId image_id, const Imag
     if (const ImageViewId image_view_id = image.FindView(info); image_view_id) {
         return image_view_id;
     }
+    EnsureViewFormat(image, info.format);
     const ImageViewId image_view_id = slot_image_views.insert(runtime, info, image_id, image, slot_images);
     image.InsertView(info, image_view_id);
     return image_view_id;
