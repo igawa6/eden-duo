@@ -505,13 +505,14 @@ public:
         return this->GetStackParameters().disable_count;
     }
 
-    void DisableDispatch(KernelCore& kernel) {
-        ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 0);
+    // Both are only for the current thread.
+    void DisableDispatch([[maybe_unused]] KernelCore& kernel) {
+        ASSERT(this->GetDisableDispatchCount() >= 0);
         this->GetStackParameters().disable_count++;
     }
 
-    void EnableDispatch(KernelCore& kernel) {
-        ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() > 0);
+    void EnableDispatch([[maybe_unused]] KernelCore& kernel) {
+        ASSERT(this->GetDisableDispatchCount() > 0);
         this->GetStackParameters().disable_count--;
     }
 

@@ -53,13 +53,9 @@ void KScheduler::RequestScheduleOnInterrupt(KernelCore& kernel) {
     }
 }
 
-void KScheduler::DisableScheduling(KernelCore& kernel) {
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 0);
-    GetCurrentThread(kernel).DisableDispatch(kernel);
-}
-
 void KScheduler::EnableScheduling(KernelCore& kernel, u64 cores_needing_scheduling) {
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 1);
+    KThread& cur_thread = GetCurrentThread(kernel);
+    ASSERT(cur_thread.GetDisableDispatchCount() >= 1);
 
     auto* scheduler{kernel.CurrentScheduler()};
 
@@ -71,8 +67,8 @@ void KScheduler::EnableScheduling(KernelCore& kernel, u64 cores_needing_scheduli
 
     scheduler->RescheduleOtherCores(kernel, cores_needing_scheduling);
 
-    if (GetCurrentThread(kernel).GetDisableDispatchCount() > 1) {
-        GetCurrentThread(kernel).EnableDispatch(kernel);
+    if (cur_thread.GetDisableDispatchCount() > 1) {
+        cur_thread.EnableDispatch(kernel);
     } else {
         scheduler->RescheduleCurrentCore(kernel);
     }
@@ -124,9 +120,10 @@ void KScheduler::PreemptSingleCore(KernelCore& kernel) {
 
 void KScheduler::RescheduleCurrentCore(KernelCore& kernel) {
     ASSERT(!kernel.IsPhantomModeForSingleCore());
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() == 1);
 
-    GetCurrentThread(kernel).EnableDispatch(kernel);
+    KThread& cur_thread = GetCurrentThread(kernel);
+    ASSERT(cur_thread.GetDisableDispatchCount() == 1);
+    cur_thread.EnableDispatch(kernel);
 
     if (m_state.needs_scheduling.load()) {
         // Disable interrupts, and then check again if rescheduling is needed.
