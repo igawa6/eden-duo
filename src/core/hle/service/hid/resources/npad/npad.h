@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <functional>
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -52,7 +53,9 @@ struct NpadSharedMemoryFormat;
 
 class NPad final {
 public:
-    explicit NPad(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_);
+    /// `on_input_` is called, from any thread, whenever a button, stick or trigger changes.
+    explicit NPad(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_,
+                  std::function<void()> on_input_);
     ~NPad();
 
     Result Activate();
@@ -193,6 +196,7 @@ private:
     const Core::HID::SixAxisSensorProperties& GetSixaxisProperties(
         u64 aruid, const Core::HID::SixAxisSensorHandle& device_handle) const;
 
+    const std::function<void()> on_input;
     Core::HID::HIDCore& hid_core;
     KernelHelpers::ServiceContext& service_context;
 
