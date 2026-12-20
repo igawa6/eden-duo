@@ -80,6 +80,7 @@ Companions are separate, installable **`.dsmod.zip` packages**, one per game, so
 | 56 | [Sonic Racing CrossWorlds](https://github.com/igawa6/eden-duo-companions#sonic-racing-crossworlds) | `01006E001823C000` | 2.00 | ⭐<br><a href="https://github.com/aaron4567891-prog"><img src="https://img.shields.io/badge/aaron4567891--prog-181717?style=flat-square&logo=github&logoColor=white" alt="aaron4567891-prog"></a> |
 | 57 | [Dragon Quest Builders](https://github.com/igawa6/eden-duo-companions#dragon-quest-builders) | `010008900705C000` | 1.0.0, 1.0.1 | ⭐<br><a href="https://github.com/mrsnicoleahall"><img src="https://img.shields.io/badge/mrsnicoleahall-181717?style=flat-square&logo=github&logoColor=white" alt="mrsnicoleahall"></a> |
 | 58 | [Dragon Quest Builders 2](https://github.com/igawa6/eden-duo-companions#dragon-quest-builders-2) | `010042000A986000` | 1.7.3 | ⭐<br><a href="https://github.com/mrsnicoleahall"><img src="https://img.shields.io/badge/mrsnicoleahall-181717?style=flat-square&logo=github&logoColor=white" alt="mrsnicoleahall"></a> |
+| 59 | [Disney Dreamlight Valley](https://github.com/igawa6/eden-duo-companions#disney-dreamlight-valley) | `0100D39012C1A000` | 1.25.3 | ⭐<br><a href="https://github.com/mrsnicoleahall"><img src="https://img.shields.io/badge/mrsnicoleahall-181717?style=flat-square&logo=github&logoColor=white" alt="mrsnicoleahall"></a> |
 
 ⭐ Companion contributor. Big thanks for your mods creation!
 
