@@ -170,18 +170,22 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     u64 sig = 1469598103934665603ULL;
     sig ^=
         mix((static_cast<u64>(current_page) << 40) ^ (static_cast<u64>(target_w) << 20) ^ target_h);
-    for (const auto& [k, v] : s.ints)
-        sig ^= mix(hs(k) ^ mix(static_cast<u64>(v)));
-    for (const auto& [k, v] : s.texts)
-        sig ^= mix(hs(k) ^ hs(v));
+    // The snapshot keeps every key's hash: none is computed here.
+    s.ints.ForEachHashed([&](u64 key_hash, const std::string&, s64 v) {
+        sig ^= mix(key_hash ^ mix(static_cast<u64>(v)));
+    });
+    s.texts.ForEachHashed([&](u64 key_hash, const std::string&, const std::string& v) {
+        sig ^= mix(key_hash ^ hs(v));
+    });
     for (const auto& m : s.custom_markers)
         sig ^= mix(mix(static_cast<u64>(std::llround(m.x))) ^
                    (static_cast<u64>(std::llround(m.y)) << 20) ^ (static_cast<u64>(m.color) << 48) ^
                    0x5A5A);
     // Floats (marker x/y, ...) quantised to 4 units so idle jitter is ignored but any real move
     // redraws.
-    for (const auto& [k, v] : s.floats)
-        sig ^= mix(hs(k) ^ mix(static_cast<u64>(std::llround(v * 0.25))));
+    s.floats.ForEachHashed([&](u64 key_hash, const std::string&, f64 v) {
+        sig ^= mix(key_hash ^ mix(static_cast<u64>(std::llround(v * 0.25))));
+    });
     // Runtime 27: an eased/pulsed derived value moves by sub-unit steps (its int form is truncated and
     // the coarse fold above ignores < 4 units), so each motion entry's float is also folded at
     // 1/1024 unit: a Bar over a small span (0..1, 0..3) still redraws every visible fill step and
@@ -202,7 +206,21 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     bool animating = false;
     bool visible_map = false;
     if (current_page < manifest.pages.size()) {
-        for (const auto& widget : manifest.pages[current_page].widgets) {
+        const auto& widgets = manifest.pages[current_page].widgets;
+        if (signature_widgets_page != current_page) {
+            // The widgets whose being visible matters here, by fields only a reload changes.
+            signature_widgets.clear();
+            for (size_t i = 0; i < widgets.size(); ++i) {
+                const Widget& w = widgets[i];
+                if (w.type == WidgetType::Map || WidgetSelfAnimates(w, false) ||
+                    (w.tint_blend && !w.tint_bind.empty())) {
+                    signature_widgets.push_back(static_cast<u32>(i));
+                }
+            }
+            signature_widgets_page = current_page;
+        }
+        for (const u32 index : signature_widgets) {
+            const Widget& widget = widgets[index];
             if (WidgetHidden(widget, s)) {
                 continue;
             }

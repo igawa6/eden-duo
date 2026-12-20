@@ -1523,7 +1523,12 @@ private:
     /// Tick each selection was made: the snapshot of that tick predates a write that made the slot.
     std::unordered_map<std::string, u64> map_selection_tick;
     std::set<std::string> map_groups; ///< every dynamic marker group of the package
-    bool map_groups_ready{false};
+    bool map_groups_ready{false}; ///< map_groups and slot_writes are of the current manifest
+    /// The package's SlotWrite actions (name, action), the only ones PublishMapState looks at.
+    std::vector<std::pair<const std::string*, const Action*>> slot_writes;
+    /// The current page's widgets UiSignature has to look at, and the page they were listed for.
+    mutable std::vector<u32> signature_widgets;
+    mutable size_t signature_widgets_page{~size_t{0}};
     std::optional<std::pair<f64, f64>> last_map_tap; ///< world position of the latest map tap
     s64 map_tap_seq{0}; ///< bumped on every map tap, so readers can tell a new tap from the last
     /// Writes @map_tap_x/_y (float and int) and @map_tap_seq for the latest map tap.
@@ -1894,6 +1899,18 @@ private:
     // Per-tick snapshot keys, built once (see PrefixedKeys). Tick thread only.
     PrefixedKeys flag_keys{"@flag:"};
     PrefixedKeys view_custom_keys{"view_custom:"};
+    PrefixedKeys view_zoom_keys{"@view_zoom:"};
+    PrefixedKeys view_pan_x_keys{"@view_pan_x:"};
+    PrefixedKeys view_pan_y_keys{"@view_pan_y:"};
+    PrefixedKeys view_touch_down_keys{"@view_touch_down:"};
+    PrefixedKeys map_view_cx_keys{"@map_view_cx:"};
+    PrefixedKeys map_view_cy_keys{"@map_view_cy:"};
+    PrefixedKeys map_view_ppw_keys{"@map_view_ppw:"};
+    PrefixedKeys map_view_x_keys{"@map_view_x:"};
+    PrefixedKeys map_view_y_keys{"@map_view_y:"};
+    PrefixedKeys map_view_w_keys{"@map_view_w:"};
+    PrefixedKeys map_view_h_keys{"@map_view_h:"};
+    PrefixedKeys map_view_rot_keys{"@map_view_rot:"};
     PrefixedKeys counter_keys{"@"};
     PrefixedKeys map_sel_keys{"@map_sel:"};
     PrefixedKeys map_sel_sx_keys{"@map_sel_sx:"};
