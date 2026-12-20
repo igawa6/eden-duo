@@ -16,6 +16,8 @@ target_sources(core PRIVATE
     mods/mod_clock.h
     mods/mod_host_values.cpp
     mods/mod_host_values.h
+    mods/mod_derived_exprs.cpp
+    mods/mod_derived_exprs.h
     mods/mod_expr.cpp
     mods/mod_expr.h
     mods/mod_easing.h

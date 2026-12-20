@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <utility>
 
 namespace Core::Mods {
 
@@ -371,12 +372,32 @@ private:
     }
 };
 
+/// Reads names through an ExprLookup. Each is looked up once per evaluation, on first use, however
+/// often the expression repeats it.
+class LookupSource {
+public:
+    LookupSource(const ExprProgram& p_, const ExprLookup& lookup_)
+        : p{p_}, lookup{lookup_}, cache(p.refs.size()), cached(p.refs.size(), 0) {}
+
+    std::optional<f64> operator()(u32 ref) {
+        if (cached[ref] == 0) {
+            cache[ref] = lookup ? lookup(p.refs[ref]) : std::nullopt;
+            cached[ref] = 1;
+        }
+        return cache[ref];
+    }
+
+private:
+    const ExprProgram& p;
+    const ExprLookup& lookup;
+    std::vector<std::optional<f64>> cache;
+    std::vector<u8> cached;
+};
+
+template <typename Source>
 class Evaluator {
 public:
-    Evaluator(const ExprProgram& p_, const ExprLookup& lookup_) : p{p_}, lookup{lookup_} {
-        cache.resize(p.refs.size());
-        cached.assign(p.refs.size(), 0);
-    }
+    Evaluator(const ExprProgram& p_, Source source_) : p{p_}, source{std::move(source_)} {}
 
     std::optional<f64> Eval(u32 i) {
         const ExprProgram::Node& n = p.nodes[i];
@@ -384,11 +405,7 @@ public:
         case Op::Const:
             return n.value;
         case Op::Ref:
-            if (cached[n.a] == 0) {
-                cache[n.a] = lookup ? lookup(p.refs[n.a]) : std::nullopt;
-                cached[n.a] = 1;
-            }
-            return cache[n.a];
+            return source(n.a);
         case Op::Neg:
             return Map1(n, [](f64 x) { return -x; });
         case Op::Not:
@@ -466,10 +483,7 @@ public:
 
 private:
     const ExprProgram& p;
-    const ExprLookup& lookup;
-    /// Each name is looked up once per evaluation, however often the expression repeats it.
-    std::vector<std::optional<f64>> cache;
-    std::vector<u8> cached;
+    Source source;
 
     template <typename F>
     std::optional<f64> Map1(const ExprProgram::Node& n, F&& f) {
@@ -486,6 +500,16 @@ private:
         return b ? std::optional<f64>(f(*a, *b)) : std::nullopt;
     }
 };
+
+template <typename Source>
+std::optional<f64> Evaluate(const ExprProgram& program, Source source) {
+    Evaluator<Source> ev{program, std::move(source)};
+    const auto v = ev.Eval(program.root);
+    if (!v || !std::isfinite(*v)) {
+        return std::nullopt;
+    }
+    return v;
+}
 
 } // namespace
 
@@ -511,12 +535,15 @@ std::optional<f64> EvaluateExpr(const ExprProgram& program, const ExprLookup& lo
     if (!program.Ok() || program.nodes.empty()) {
         return 0.0;
     }
-    Evaluator ev{program, lookup};
-    const auto v = ev.Eval(program.root);
-    if (!v || !std::isfinite(*v)) {
-        return std::nullopt;
+    return Evaluate(program, LookupSource{program, lookup});
+}
+
+std::optional<f64> EvaluateExprValues(const ExprProgram& program,
+                                      std::span<const std::optional<f64>> values) {
+    if (!program.Ok() || program.nodes.empty()) {
+        return 0.0;
     }
-    return v;
+    return Evaluate(program, [values](u32 ref) { return values[ref]; });
 }
 
 } // namespace Core::Mods

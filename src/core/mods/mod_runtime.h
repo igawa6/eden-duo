@@ -61,6 +61,7 @@
 #include "core/mods/dsmod_module_extensions.h"
 #include "core/mods/mod_chart.h"
 #include "core/mods/mod_clock.h"
+#include "core/mods/mod_derived_exprs.h"
 #include "core/mods/mod_ease.h"
 #include "core/mods/mod_font_epoch.h"
 #include "core/mods/mod_host_values.h"
@@ -1578,6 +1579,8 @@ private:
     /// Per derived value: whether it reads this tick's interaction state ("@..", "view_custom:..")
     /// directly or through another derived value; the post-tap pass recomputes only those.
     std::vector<u8> derived_volatile;
+    /// The "expr" entries: re-evaluated only when a value they read changed.
+    DerivedExprCache derived_exprs;
     /// Runtime 16: publishes @clock.* / @game.seconds each tick ahead of the derived pass
     /// (mod_clock.h). Its source is set in the constructor (game time = CoreTiming).
     ClockPublisher clock_points;
