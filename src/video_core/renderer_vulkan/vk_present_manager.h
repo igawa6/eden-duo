@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <boost/container/deque.hpp>
 
@@ -23,6 +24,7 @@ class EmuWindow;
 namespace Vulkan {
 
 class Device;
+class PreRotationPass;
 class Scheduler;
 class Swapchain;
 
@@ -86,6 +88,8 @@ private:
 
     void CopyToSwapchainImpl(Frame* frame);
 
+    void RecordBlit(vk::CommandBuffer cmdbuf, Frame* frame);
+
     void RecreateSwapchain(Frame* frame);
 
     void DiscardFrame(Frame* frame);
@@ -102,6 +106,7 @@ private:
     vk::SurfaceKHR& surface;
     vk::CommandPool cmdpool;
     std::vector<Frame> frames;
+    std::unique_ptr<PreRotationPass> pre_rotation;
     boost::container::deque<Frame*> present_queue;
     boost::container::deque<Frame*> free_queue;
     std::condition_variable_any frame_cv;
