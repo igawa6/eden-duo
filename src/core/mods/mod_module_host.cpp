@@ -709,9 +709,8 @@ void ModRuntime::AcceptModuleMap(const EdenDsmodMapFrame& frame) {
     // Tick thread (RunGameModule, during sampling). The publication is validated and copied here
     // and applied under map_state_mutex by ApplyMapUpdateLocked -- right away unless the redraw
     // worker is rasterising a map, which holds that mutex for 25-250 ms (several times that on
-    // a handheld). Waiting it out here stalled the core-timing thread, and with it the guest's
-    // vsync, for the whole raster; now the update waits instead (ApplyPendingMapUpdates, next
-    // tick). Sections are validated in the original order and a malformed one still ends the
+    // a handheld). Waiting it out here stalled sampling and input for the whole raster; now the
+    // update waits instead (ApplyPendingMapUpdates, next tick). Sections are validated in the original order and a malformed one still ends the
     // publication there, with the earlier sections applied. Custom markers go to this tick's
     // snapshot, which needs no lock.
     PendingMapUpdate update;

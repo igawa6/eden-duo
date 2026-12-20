@@ -435,7 +435,7 @@ bool ModRuntime::DrivePageTransition(const StateSnapshot& snapshot, u64 sig, u32
     // sig-changed path below, and only when something actually landed since the last one.
     // A changed signature alone (a value, a glide, the 15 Hz epoch of a pulsing widget) is NOT
     // redrawn here: a transition lasts ~150-200 ms and every one of these renders is a whole page
-    // on the core-timing thread (~22 ms on a desktop, several times that on a handheld) -- tab
+    // on the tick thread (~22 ms on a desktop, several times that on a handheld) -- tab
     // switches used to redraw the target 2-9x. The frozen target is shown to the end and the
     // first tick after it repaints the page (the done branch below invalidates the signature).
     // Only a landed asset is drawn at once, so a first-open picture does not pop in afterwards.

@@ -25,8 +25,8 @@
 //   mod_re_tools.cpp, mod_console.cpp  dev-tools FooImpl bodies
 //   engine_ichigo.cpp, engine_mercury.cpp, engine_il2cpp.cpp  engine-specific decoders, fonts,
 //                         Dread's player finder, IL2CPP class and method lookups
-// Threads: Tick on the CoreTiming timing thread, RunRedrawJob on "DSModRedraw", OnGuestBreakpoint
-// on guest CPU threads, decodes on asset workers; shared mutexes are documented where declared.
+// Threads: Tick on "DSModTick" (inside the CoreTiming event in single-core mode), RunRedrawJob on
+// "DSModRedraw", OnGuestBreakpoint on guest CPU threads, decodes on asset workers; shared mutexes are documented where declared.
 
 #pragma once
 
@@ -503,8 +503,11 @@ private:
     [[nodiscard]] Kernel::KProcess* OwnerProcess() const;
     [[nodiscard]] Core::Memory::Memory& OwnerMemory() const;
     [[nodiscard]] bool IsOwnerContext() const;
-    void RefuseChangedProcess(); // timing thread only; shows a built-in, action-free notice
+    void RefuseChangedProcess(); // tick thread only; shows a built-in, action-free notice
     void Tick(); // mod_runtime.cpp
+    void WakeTickThread();
+    void StopTickThread();
+    void TickThreadMain(std::stop_token stop);
     /// EDEN_DSMOD_AUTO_MGRFIND tail of Tick(), split into mod_re_tools.cpp.
     void TickAutoMgrFindImpl();                            // mod_re_tools.cpp
     void ApplyEnforceRules(const StateSnapshot& snapshot); // mod_state.cpp
@@ -1800,6 +1803,11 @@ private:
     Manifest manifest;
     std::atomic<bool> idle_page{false}; ///< MarkIdlePage / IsIdlePage
     std::shared_ptr<Core::Timing::EventType> event;
+    static constexpr u32 MaxPendingTicks = 8;
+    std::mutex tick_mutex; ///< guards tick_pending only; never held during a tick
+    std::condition_variable_any tick_cv;
+    u32 tick_pending{0};
+    std::jthread tick_thread; ///< multi-core only; stopped first in ~ModRuntime
 
     VAddr main_region_begin{};
     u64 main_region_size{};
@@ -1847,7 +1855,7 @@ private:
     // fires redirect pc to the target with lr pointing back at the hook, so the return traps and
     // the original context can be restored. No foreign thread, no scratch memory.
     enum class CallState { Idle, Armed, InCall };
-    /// The timing thread arms calls while a CPU thread completes them at a guest breakpoint.
+    /// The tick thread arms calls while a CPU thread completes them at a guest breakpoint.
     /// Keep the small bridge state transitions serialized; expensive sampling/raster work never
     /// holds this lock. A recursive mutex lets bridge helpers install/remove their breakpoints.
     mutable std::recursive_mutex guest_bridge_mutex;

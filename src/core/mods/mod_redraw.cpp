@@ -1057,8 +1057,8 @@ void ModRuntime::PublishUi(StateSnapshot& snapshot) {
     }
     // UiSignature and the per-widget scan (BuildRenderExtras -> WidgetDependencyHash) read the
     // map state under map_state_mutex. The redraw worker holds that mutex for a whole map raster
-    // (25-250 ms per reveal on a desktop, several times that on a handheld), and this is the
-    // core-timing thread the guest's vsync event runs on: while a raster is in progress (or a
+    // (25-250 ms per reveal on a desktop, several times that on a handheld), and input
+    // and sampling wait for this thread: while a raster is in progress (or a
     // preempted short holder outlasts LockMapStateUnlessRaster's grace) this publish attempt is
     // skipped and the next publish tick retries (the worker could not start the job before the
     // raster ends anyway). Otherwise the mutex is held across each of the two reads (their own locks
