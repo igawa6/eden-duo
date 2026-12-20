@@ -38,6 +38,18 @@ constexpr u32 CpuClockTargetMhz(Settings::CpuClock clock) {
     }
 }
 
+/// Puts short looping events on a common grid, so that those with the same or a multiple period come
+/// due together and cost a single wake of the timer thread. Rounds down: the first run is at most one
+/// period early and never late. Periods that are not whole milliseconds (the display's vsync and what
+/// follows it) keep their own phase.
+constexpr s64 AlignLoopingEvent(s64 time, s64 period) {
+    constexpr s64 ONE_MS = 1'000'000;
+    if (period <= 0 || period > 20 * ONE_MS || period % ONE_MS != 0 || time < 0) {
+        return time;
+    }
+    return time - time % period;
+}
+
 std::shared_ptr<EventType> CreateEvent(std::string name, TimedCallback&& callback) {
     return std::make_shared<EventType>(std::move(callback), std::move(name));
 }
@@ -174,11 +186,14 @@ void CoreTiming::ScheduleLoopingEvent(std::chrono::nanoseconds start_time,
     bool is_next;
     {
         std::scoped_lock scope{basic_lock};
-        const auto next_time{absolute_time ? start_time : GetGlobalTimeNs() + start_time};
+        const s64 next_time{
+            absolute_time ? start_time.count()
+                          : AlignLoopingEvent((GetGlobalTimeNs() + start_time).count(),
+                                              resched_time.count())};
         const u64 fifo_order = event_fifo_id++;
 
         auto h{event_queue.emplace(
-            Event{next_time.count(), fifo_order, event_type, resched_time.count()})};
+            Event{next_time, fifo_order, event_type, resched_time.count()})};
         (*h).handle = h;
         is_next = event_queue.top().fifo_order == fifo_order;
     }
@@ -296,7 +311,8 @@ std::optional<s64> CoreTiming::Advance() {
                 // behind. Re-set this event to continue from the end of the pause.
                 auto next_time{evt.time + next_schedule_time};
                 if (evt.time < pause_end_time) {
-                    next_time = pause_end_time + next_schedule_time;
+                    next_time =
+                        AlignLoopingEvent(pause_end_time + next_schedule_time, next_schedule_time);
                 }
 
                 event_queue.update(evt.handle, Event{next_time, event_fifo_id++, evt.type,
