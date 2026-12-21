@@ -1312,7 +1312,7 @@ void CheckLayouts() {
     };
     // clang-format off
     const Size sizes[] = {
-        {"Manifest", sizeof(Manifest), 2512}, // runtime 25: canvas_alt_*; 27: motion_derived
+        {"Manifest", sizeof(Manifest), 2528}, // runtime 25: canvas_alt_*; 27: motion_derived; 28: nav slice / outset
         {"Page", sizeof(Page), 184}, // runtime 27: anim_groups
         {"Widget", sizeof(Widget), 2376}, // runtime 25: rect_alt, wrap_width_alt, src_hold
         {"ChartSpec", sizeof(ChartSpec), 64},
