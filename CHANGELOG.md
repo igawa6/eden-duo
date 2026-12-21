@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**New**
+
+- Dual-screen runtime 28 for companion makers: the controller focus ring can keep rounded corners on any button size (`nav` `slice`) and sit a little outside the button (`outset`); map markers near the card edge can stay whole inside the map instead of being cut (`marker_inset`); and a zoomed map can pan its top edge out from under a ribbon drawn over the map (`view_top_inset`). Older Eden Duo versions show these companions as before.
+
 ## 1.4.2
 
 **New**

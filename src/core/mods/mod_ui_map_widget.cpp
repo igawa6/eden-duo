@@ -671,9 +671,10 @@ bool GeometryMapDraw::FrameView() {
             // handed back so a drag past the edge does not leave a dead zone.
             const float ppz = ppw * z;
             const float hw = halfw / ppz, hh = halfh / ppz;
-            const float ti = widget.map_extras && widget.map_extras->view_top_inset > 0
-                                 ? static_cast<float>(widget.map_extras->view_top_inset) / ppz
-                                 : 0.0f;
+            const float ti =
+                widget.map_extras && widget.map_extras->view_top_inset > 0
+                    ? std::min(static_cast<float>(widget.map_extras->view_top_inset), halfh) / ppz
+                    : 0.0f;
             const float ccx = span_x <= 2.0f * hw ? (min_x + max_x) * 0.5f
                                                   : std::clamp(cx, min_x + hw, max_x - hw);
             const float ccy = span_y <= 2.0f * hh - ti
@@ -1909,9 +1910,16 @@ void GeometryMapDraw::DrawCustomMarkers() {
     }
     for (const auto& cm : snapshot.custom_markers) {
         const auto at = pt(cm.x, cm.y);
-        const float mx = at[0], my = at[1];
+        float mx = at[0], my = at[1];
         if (!visible(mx, my)) {
             continue;
+        }
+        if (widget.map_extras && widget.map_extras->marker_inset > 0) {
+            const float edge = static_cast<float>(widget.map_extras->marker_inset) + ms * 0.5f;
+            mx = std::max(static_cast<float>(x) + edge,
+                          std::min(mx, static_cast<float>(x + rw) - edge));
+            my = std::max(static_cast<float>(y) + edge,
+                          std::min(my, static_cast<float>(y + rh) - edge));
         }
         const u32 marker_color = manifest.map_style.marker_colors[static_cast<size_t>(std::clamp(
             cm.color, 0, static_cast<s32>(manifest.map_style.marker_colors.size()) - 1))];

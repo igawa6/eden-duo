@@ -178,6 +178,12 @@ TEST_CASE("DSMod map view_top_inset: a clamped zoomed view can bring the top edg
     c = map.Draw(s, nullptr, views);
     REQUIRE(Px(c, 50, 0) == Red);
     REQUIRE(Px(c, 50, 99) == Red);
+    map.SetExtras([](MapWidgetExtras& e) { e.view_top_inset = 1000; });
+    views["m"].pan_y = -1000.0f;
+    c = map.Draw(s, nullptr, views);
+    REQUIRE(Px(c, 50, 49) != Red);
+    REQUIRE(Px(c, 50, 50) == Red);
+    map.SetExtras([](MapWidgetExtras& e) { e.view_top_inset = 20; });
     views["m"].zoom = 1.0f;
     views["m"].pan_y = 0.0f;
     c = map.Draw(s, nullptr, views);

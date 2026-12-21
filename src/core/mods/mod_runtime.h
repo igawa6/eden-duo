@@ -265,18 +265,18 @@ namespace Core::Mods {
 ///          (AnimGroupBox). Older runtimes ignore these keys: the widgets show without motion.
 ///          Package metadata (package.json, manifest.json, per-build data json) may be up to 8 MiB
 ///          when the package declares "min_runtime" 27 or higher; 4 MiB otherwise.
-///          Focus frame fit: "nav" "slice" (9-slice insets of "src", one number or {l, t, r, b};
+///   28     Focus frame fit: "nav" "slice" (9-slice insets of "src", one number or {l, t, r, b};
 ///          the picture's corners keep their size, so a rounded ring stays round on any button)
-///          and "outset" (px the focused rect grows on every side). Older runtimes stretch "src"
-///          over the widget's own rect.
-///          Map "marker_inset" (px): a dynamic marker whose pin point is on the widget is moved
-///          wholly inside it, at least that far from each edge (drawn and hit-tested there).
-///          Older runtimes draw it at its pin point, cut by the widget edge.
-///          Map "view_top_inset" (px): with the area's "clamp_view", the pan / zoom view is kept
-///          on the picture as if the widget started that much lower (a ribbon drawn over its top
-///          no longer hides the picture's top edge for good). Older runtimes clamp to the whole
-///          widget.
-inline constexpr u32 DualScreenRuntimeVersion = 27;
+///          and "outset" (px the focused rect grows on every side). Map "marker_inset" (px): a
+///          dynamic or custom marker whose pin point is on the widget is moved wholly inside it,
+///          at least that far from each edge (drawn and hit-tested there). Map "view_top_inset"
+///          (px, at most half the widget height): with the area's "clamp_view", the pan / zoom
+///          view is kept on the picture as if the widget started that much lower, so a ribbon
+///          drawn over its top no longer hides the picture's top edge for good; with
+///          "view_rotate_bind" the inset applies to the world's top edge, not the screen's.
+///          Older runtimes ignore the keys: the frame stretches over the widget's own rect,
+///          edge markers are cut by the widget and the view clamps to the whole widget.
+inline constexpr u32 DualScreenRuntimeVersion = 28;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale
 /// (runtime 13). Before runtime 13 a job already running when the next was dispatched finished
