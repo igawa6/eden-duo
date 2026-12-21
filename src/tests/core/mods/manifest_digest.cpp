@@ -459,6 +459,12 @@ std::string R(const MapWidgetExtras& o) {
     if (!o.view_rotate_bind.empty()) { // runtime 22; printed only when set: goldens unchanged
         F(view_rotate_bind);
     }
+    if (o.marker_inset != 0) {
+        F(marker_inset);
+    }
+    if (o.view_top_inset != 0) {
+        F(view_top_inset);
+    }
     if (o.marker_tint != 0xFFFFFFFFu) {
         C(marker_tint);
     }
@@ -998,6 +1004,12 @@ std::string R(const NavConfig& o) {
     C(color);
     F(frame);
     F(src);
+    if (o.slice != std::array<s32, 4>{0, 0, 0, 0}) {
+        F(slice);
+    }
+    if (o.outset != 0) {
+        F(outset);
+    }
     F(haptic);
     DUMP_END;
 }
@@ -1306,7 +1318,7 @@ void CheckLayouts() {
         {"ChartSpec", sizeof(ChartSpec), 64},
         {"ViewDefaultBinds", sizeof(ViewDefaultBinds), 128},
         {"ScrollRegion", sizeof(ScrollRegion), 392}, // runtime 25: rect_alt
-        {"MapWidgetExtras", sizeof(MapWidgetExtras), 480},
+        {"MapWidgetExtras", sizeof(MapWidgetExtras), 488}, // runtime 28: marker_inset, view_top_inset
         {"MapWidgetExtras::Group", sizeof(MapWidgetExtras::Group), 112},
         {"MapWidgetExtras::LabelStyle", sizeof(MapWidgetExtras::LabelStyle), 24},
         {"MapWidgetExtras::Overlay", sizeof(MapWidgetExtras::Overlay), 200},
@@ -1335,7 +1347,7 @@ void CheckLayouts() {
         {"CompositeLayer", sizeof(CompositeLayer), 200},
         {"MsbtConfig", sizeof(MsbtConfig), 264},
         {"HapticsConfig", sizeof(HapticsConfig), 11},
-        {"NavConfig", sizeof(NavConfig), 96},
+        {"NavConfig", sizeof(NavConfig), 112}, // runtime 28: slice, outset
         {"PageBind", sizeof(PageBind), 240},
         {"PageBindTarget", sizeof(PageBindTarget), 80},
         {"CallStep", sizeof(CallStep), 232},
