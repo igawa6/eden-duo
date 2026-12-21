@@ -671,10 +671,14 @@ bool GeometryMapDraw::FrameView() {
             // handed back so a drag past the edge does not leave a dead zone.
             const float ppz = ppw * z;
             const float hw = halfw / ppz, hh = halfh / ppz;
+            const float ti = widget.map_extras && widget.map_extras->view_top_inset > 0
+                                 ? static_cast<float>(widget.map_extras->view_top_inset) / ppz
+                                 : 0.0f;
             const float ccx = span_x <= 2.0f * hw ? (min_x + max_x) * 0.5f
                                                   : std::clamp(cx, min_x + hw, max_x - hw);
-            const float ccy = span_y <= 2.0f * hh ? (min_y + max_y) * 0.5f
-                                                  : std::clamp(cy, min_y + hh, max_y - hh);
+            const float ccy = span_y <= 2.0f * hh - ti
+                                  ? (min_y + max_y) * 0.5f + ti * 0.5f
+                                  : std::clamp(cy, min_y + hh, max_y - hh + ti);
             const bool custom_view = std::fabs(view.zoom - 1.0f) > 0.001f ||
                                      std::fabs(view.pan_x) > 0.5f || std::fabs(view.pan_y) > 0.5f;
             if (follow_state != nullptr && custom_view && !view.gliding &&

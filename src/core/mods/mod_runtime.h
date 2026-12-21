@@ -272,6 +272,10 @@ namespace Core::Mods {
 ///          Map "marker_inset" (px): a dynamic marker whose pin point is on the widget is moved
 ///          wholly inside it, at least that far from each edge (drawn and hit-tested there).
 ///          Older runtimes draw it at its pin point, cut by the widget edge.
+///          Map "view_top_inset" (px): with the area's "clamp_view", the pan / zoom view is kept
+///          on the picture as if the widget started that much lower (a ribbon drawn over its top
+///          no longer hides the picture's top edge for good). Older runtimes clamp to the whole
+///          widget.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale

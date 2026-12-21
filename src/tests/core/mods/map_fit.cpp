@@ -140,3 +140,50 @@ TEST_CASE("DSMod map marker_inset: an edge marker is drawn and hit inside the wi
     REQUIRE(records[0].hits[0].sx == Catch::Approx(9.0f).margin(0.01));
     REQUIRE(records[0].hits[0].sy == Catch::Approx(50.0f).margin(0.01));
 }
+
+TEST_CASE("DSMod map view_top_inset: optional key", "[dsmod][map][map-fit]") {
+    const auto json = nlohmann::json::parse(R"({"format":1,"pages":[{"id":"p","widgets":[
+      {"type":"map","rect":[0,0,100,100],"view_top_inset":40},
+      {"type":"map","rect":[0,0,100,100],"marker_inset":2}]}]})");
+    Manifest manifest;
+    REQUIRE(ParseDualScreenManifest(json, manifest));
+    const auto& widgets = manifest.pages[0].widgets;
+    REQUIRE(widgets[0].map_extras != nullptr);
+    REQUIRE(widgets[0].map_extras->view_top_inset == 40);
+    REQUIRE(widgets[1].map_extras->view_top_inset == 0);
+}
+
+TEST_CASE("DSMod map view_top_inset: a clamped zoomed view can bring the top edge below a band",
+          "[dsmod][map][map-fit]") {
+    FitMap map;
+    map.manifest.map_areas.at("c").clamp_view = true;
+    auto& w = map.widget();
+    w.pan_zoom = true;
+    w.max_zoom = 8.0f;
+    StateSnapshot s;
+    ViewState views;
+    views["m"].zoom = 2.0f;
+    views["m"].pan_y = -1000.0f;
+    {
+        const auto c = map.Draw(s, nullptr, views);
+        REQUIRE(Px(c, 50, 0) == Red);
+        REQUIRE(Px(c, 50, 99) == Red);
+    }
+    map.SetExtras([](MapWidgetExtras& e) { e.view_top_inset = 20; });
+    auto c = map.Draw(s, nullptr, views);
+    REQUIRE(Px(c, 50, 19) != Red);
+    REQUIRE(Px(c, 50, 20) == Red);
+    REQUIRE(Px(c, 50, 99) == Red);
+    views["m"].pan_y = 1000.0f;
+    c = map.Draw(s, nullptr, views);
+    REQUIRE(Px(c, 50, 0) == Red);
+    REQUIRE(Px(c, 50, 99) == Red);
+    views["m"].zoom = 1.0f;
+    views["m"].pan_y = 0.0f;
+    c = map.Draw(s, nullptr, views);
+    REQUIRE(Px(c, 50, 0) == Red);
+    views["m"].pan_y = -1000.0f;
+    c = map.Draw(s, nullptr, views);
+    REQUIRE(Px(c, 50, 19) != Red);
+    REQUIRE(Px(c, 50, 20) == Red);
+}
