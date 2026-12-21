@@ -269,6 +269,9 @@ namespace Core::Mods {
 ///          the picture's corners keep their size, so a rounded ring stays round on any button)
 ///          and "outset" (px the focused rect grows on every side). Older runtimes stretch "src"
 ///          over the widget's own rect.
+///          Map "marker_inset" (px): a dynamic marker whose pin point is on the widget is moved
+///          wholly inside it, at least that far from each edge (drawn and hit-tested there).
+///          Older runtimes draw it at its pin point, cut by the widget edge.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale

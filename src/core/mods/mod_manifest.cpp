@@ -1099,6 +1099,7 @@ std::shared_ptr<const MapWidgetExtras> ParseMapWidgetExtras(const nlohmann::json
                                      "image_bind",
                                      "marker_rotate_bind",
                                      "view_rotate_bind",
+                                     "marker_inset",
                                      "marker_tint",
                                      "overlays"};
     if (std::ranges::none_of(keys, [&](const char* k) { return w.contains(k); })) {
@@ -1162,6 +1163,8 @@ std::shared_ptr<const MapWidgetExtras> ParseMapWidgetExtras(const nlohmann::json
     extras->image_bind = bind_name("image_bind");
     extras->marker_rotate_bind = bind_name("marker_rotate_bind");
     extras->view_rotate_bind = bind_name("view_rotate_bind"); // runtime 22
+    extras->marker_inset =
+        static_cast<s32>(std::clamp(JsonFloat(w, "marker_inset", 0.0f), 0.0f, 1024.0f));
     extras->marker_tint = ParseColor(w, "marker_tint", 0xFFFFFFFFu);
     if (w.contains("overlays") && w.at("overlays").is_array()) {
         for (const auto& o : w.at("overlays")) {

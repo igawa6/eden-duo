@@ -9,6 +9,7 @@ target_sources(tests PRIVATE
     core/mods/input_tokens.cpp
     core/mods/asset_sources.cpp
     core/mods/map_cache_identity.cpp
+    core/mods/map_fit.cpp
     core/mods/map_overview.cpp
     core/mods/manifest_digest.cpp
     core/mods/firmware_version_leak.cpp

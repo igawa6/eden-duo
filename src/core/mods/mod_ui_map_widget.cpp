@@ -1663,6 +1663,8 @@ void GeometryMapDraw::emit_pin(float ux, float uy, float uw, float uh, float qx,
 void GeometryMapDraw::DrawDynamicMarkers() {
     // The animated markers' clock: the tick runs at 60 Hz.
     const u64 clock_ms = snapshot.tick * 1000 / 60;
+    const float inset =
+        widget.map_extras ? static_cast<float>(widget.map_extras->marker_inset) : 0.0f;
     for (const auto& dm : geo->second.dynamic_markers) {
         if ((!dm.show.Empty() && !GateOpen(dm.show, snapshot)) ||
             (!dm.hide.Empty() && GateOpen(dm.hide, snapshot))) {
@@ -1836,8 +1838,14 @@ void GeometryMapDraw::DrawDynamicMarkers() {
             const float sz =
                 (dm.size_max > 0.0f ? std::min(world_sz, dm.size_max) : world_sz) * pulse_size;
             const auto at = pt(wx, wy);
-            const float qx = at[0] - dm.anchor_x * sz;
-            const float qy = at[1] - dm.anchor_y * sz;
+            float qx = at[0] - dm.anchor_x * sz;
+            float qy = at[1] - dm.anchor_y * sz;
+            if (inset > 0.0f && visible(at[0], at[1])) {
+                qx = std::max(static_cast<float>(x) + inset,
+                              std::min(qx, static_cast<float>(x + rw) - inset - sz));
+                qy = std::max(static_cast<float>(y) + inset,
+                              std::min(qy, static_cast<float>(y + rh) - inset - sz));
+            }
             const float hx = qx + sz * 0.5f, hy = qy + sz * 0.5f;
             if (record != nullptr && visible(hx, hy)) {
                 record->hits.push_back({dm.group, static_cast<s32>(i), hx, hy, wx, wy,

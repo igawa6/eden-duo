@@ -246,6 +246,10 @@ struct MapWidgetExtras {
     /// points the right way). Taps, drags and pinches are turned back into the map frame. Missing
     /// or nonfinite = 0, the classic north-up view; older runtimes ignore the key.
     std::string view_rotate_bind;
+    /// "marker_inset": px. > 0: a dynamic marker whose pin point lies inside the widget is moved
+    /// so its whole box stays at least this far inside the widget's edges (drawn and hit-tested
+    /// there) instead of being cut by them. 0 = placed at its pin point and clipped, as before.
+    s32 marker_inset{0};
     u32 marker_tint{0xFFFFFFFFu};
     /// Runtime 14: pictures placed in world space ("overlays"), drawn over the base picture and
     /// under the markers, panning / zooming with the map. The picture's top edge is at the larger
