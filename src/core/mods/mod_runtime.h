@@ -265,6 +265,10 @@ namespace Core::Mods {
 ///          (AnimGroupBox). Older runtimes ignore these keys: the widgets show without motion.
 ///          Package metadata (package.json, manifest.json, per-build data json) may be up to 8 MiB
 ///          when the package declares "min_runtime" 27 or higher; 4 MiB otherwise.
+///          Focus frame fit: "nav" "slice" (9-slice insets of "src", one number or {l, t, r, b};
+///          the picture's corners keep their size, so a rounded ring stays round on any button)
+///          and "outset" (px the focused rect grows on every side). Older runtimes stretch "src"
+///          over the widget's own rect.
 inline constexpr u32 DualScreenRuntimeVersion = 27;
 
 /// Regions a redraw-worker job painted into its canvas but did not publish because it went stale

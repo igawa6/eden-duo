@@ -794,6 +794,22 @@ void ParseNav(const nlohmann::json& json, NavConfig& out) {
     if (j.contains("src") && j.at("src").is_string()) {
         out.src = j.at("src").get<std::string>();
     }
+    if (j.contains("slice")) {
+        const auto& sl = j.at("slice");
+        const auto inset = [](const nlohmann::json& v) {
+            return static_cast<s32>(std::clamp<s64>(ParseNumber(v), 0, 1 << 16));
+        };
+        if (sl.is_array() && sl.size() == 4) {
+            for (size_t i = 0; i < 4; ++i) {
+                out.slice[i] = inset(sl[i]);
+            }
+        } else if (!sl.is_array()) {
+            out.slice.fill(inset(sl));
+        }
+    }
+    if (j.contains("outset") && j.at("outset").is_number()) {
+        out.outset = static_cast<s32>(std::clamp(j.at("outset").get<f64>(), -256.0, 256.0));
+    }
     if (j.contains("haptic")) {
         if (const auto strength = ParseHapticStrength(j.at("haptic"))) {
             out.haptic = static_cast<s8>(*strength);
