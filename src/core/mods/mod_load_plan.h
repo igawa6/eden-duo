@@ -4,6 +4,8 @@
 #pragma once
 
 #include <array>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -117,6 +119,37 @@ struct LoadPlanDiscovery {
     std::string error;
     std::string package; ///< the selected package's folder name, for log messages
     std::string build;   ///< the module's build ID (hex), for log messages
+};
+
+/// The load plan package of the current boot. The loader asks for the load plan several times per
+/// boot and the manifest can be several megabytes, so the selected package is kept for the rest of
+/// the boot. The cache is per boot, not per session: the first call of every boot passes
+/// `refresh`, so each boot reads the packages as they are on disk.
+template <typename Package>
+class BootPackageCache {
+public:
+    /// The kept selection for `title_id`, or what `select()` (a std::optional<Package>) returns
+    /// when `refresh` is set or nothing is kept for that title. "No package" is kept too; a
+    /// select() that throws leaves the cache empty, so the next call selects again.
+    template <typename Select>
+    std::shared_ptr<const Package> Get(u64 title_id, bool refresh, Select&& select) {
+        std::scoped_lock lock{mutex};
+        if (!refresh && cached_title_id == title_id) {
+            return cached;
+        }
+        cached_title_id.reset();
+        cached.reset();
+        if (std::optional<Package> selected = select()) {
+            cached = std::make_shared<const Package>(std::move(*selected));
+        }
+        cached_title_id = title_id;
+        return cached;
+    }
+
+private:
+    std::mutex mutex;
+    std::optional<u64> cached_title_id;
+    std::shared_ptr<const Package> cached;
 };
 
 /// Selects the same first enabled, lexically sorted dual-screen package as ModRuntime::Discover.
