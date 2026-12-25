@@ -671,10 +671,15 @@ bool GeometryMapDraw::FrameView() {
             // handed back so a drag past the edge does not leave a dead zone.
             const float ppz = ppw * z;
             const float hw = halfw / ppz, hh = halfh / ppz;
+            const float ti =
+                widget.map_extras && widget.map_extras->view_top_inset > 0
+                    ? std::min(static_cast<float>(widget.map_extras->view_top_inset), halfh) / ppz
+                    : 0.0f;
             const float ccx = span_x <= 2.0f * hw ? (min_x + max_x) * 0.5f
                                                   : std::clamp(cx, min_x + hw, max_x - hw);
-            const float ccy = span_y <= 2.0f * hh ? (min_y + max_y) * 0.5f
-                                                  : std::clamp(cy, min_y + hh, max_y - hh);
+            const float ccy = span_y <= 2.0f * hh - ti
+                                  ? (min_y + max_y) * 0.5f + ti * 0.5f
+                                  : std::clamp(cy, min_y + hh, max_y - hh + ti);
             const bool custom_view = std::fabs(view.zoom - 1.0f) > 0.001f ||
                                      std::fabs(view.pan_x) > 0.5f || std::fabs(view.pan_y) > 0.5f;
             if (follow_state != nullptr && custom_view && !view.gliding &&
@@ -1663,6 +1668,8 @@ void GeometryMapDraw::emit_pin(float ux, float uy, float uw, float uh, float qx,
 void GeometryMapDraw::DrawDynamicMarkers() {
     // The animated markers' clock: the tick runs at 60 Hz.
     const u64 clock_ms = snapshot.tick * 1000 / 60;
+    const float inset =
+        widget.map_extras ? static_cast<float>(widget.map_extras->marker_inset) : 0.0f;
     for (const auto& dm : geo->second.dynamic_markers) {
         if ((!dm.show.Empty() && !GateOpen(dm.show, snapshot)) ||
             (!dm.hide.Empty() && GateOpen(dm.hide, snapshot))) {
@@ -1836,8 +1843,14 @@ void GeometryMapDraw::DrawDynamicMarkers() {
             const float sz =
                 (dm.size_max > 0.0f ? std::min(world_sz, dm.size_max) : world_sz) * pulse_size;
             const auto at = pt(wx, wy);
-            const float qx = at[0] - dm.anchor_x * sz;
-            const float qy = at[1] - dm.anchor_y * sz;
+            float qx = at[0] - dm.anchor_x * sz;
+            float qy = at[1] - dm.anchor_y * sz;
+            if (inset > 0.0f && visible(at[0], at[1])) {
+                qx = std::max(static_cast<float>(x) + inset,
+                              std::min(qx, static_cast<float>(x + rw) - inset - sz));
+                qy = std::max(static_cast<float>(y) + inset,
+                              std::min(qy, static_cast<float>(y + rh) - inset - sz));
+            }
             const float hx = qx + sz * 0.5f, hy = qy + sz * 0.5f;
             if (record != nullptr && visible(hx, hy)) {
                 record->hits.push_back({dm.group, static_cast<s32>(i), hx, hy, wx, wy,
@@ -1897,9 +1910,16 @@ void GeometryMapDraw::DrawCustomMarkers() {
     }
     for (const auto& cm : snapshot.custom_markers) {
         const auto at = pt(cm.x, cm.y);
-        const float mx = at[0], my = at[1];
+        float mx = at[0], my = at[1];
         if (!visible(mx, my)) {
             continue;
+        }
+        if (widget.map_extras && widget.map_extras->marker_inset > 0) {
+            const float edge = static_cast<float>(widget.map_extras->marker_inset) + ms * 0.5f;
+            mx = std::max(static_cast<float>(x) + edge,
+                          std::min(mx, static_cast<float>(x + rw) - edge));
+            my = std::max(static_cast<float>(y) + edge,
+                          std::min(my, static_cast<float>(y + rh) - edge));
         }
         const u32 marker_color = manifest.map_style.marker_colors[static_cast<size_t>(std::clamp(
             cm.color, 0, static_cast<s32>(manifest.map_style.marker_colors.size()) - 1))];
