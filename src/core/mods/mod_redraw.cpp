@@ -170,18 +170,22 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     u64 sig = 1469598103934665603ULL;
     sig ^=
         mix((static_cast<u64>(current_page) << 40) ^ (static_cast<u64>(target_w) << 20) ^ target_h);
-    for (const auto& [k, v] : s.ints)
-        sig ^= mix(hs(k) ^ mix(static_cast<u64>(v)));
-    for (const auto& [k, v] : s.texts)
-        sig ^= mix(hs(k) ^ hs(v));
+    // The snapshot keeps every key's hash: none is computed here.
+    s.ints.ForEachHashed([&](u64 key_hash, const std::string&, s64 v) {
+        sig ^= mix(key_hash ^ mix(static_cast<u64>(v)));
+    });
+    s.texts.ForEachHashed([&](u64 key_hash, const std::string&, const std::string& v) {
+        sig ^= mix(key_hash ^ hs(v));
+    });
     for (const auto& m : s.custom_markers)
         sig ^= mix(mix(static_cast<u64>(std::llround(m.x))) ^
                    (static_cast<u64>(std::llround(m.y)) << 20) ^ (static_cast<u64>(m.color) << 48) ^
                    0x5A5A);
     // Floats (marker x/y, ...) quantised to 4 units so idle jitter is ignored but any real move
     // redraws.
-    for (const auto& [k, v] : s.floats)
-        sig ^= mix(hs(k) ^ mix(static_cast<u64>(std::llround(v * 0.25))));
+    s.floats.ForEachHashed([&](u64 key_hash, const std::string&, f64 v) {
+        sig ^= mix(key_hash ^ mix(static_cast<u64>(std::llround(v * 0.25))));
+    });
     // Runtime 27: an eased/pulsed derived value moves by sub-unit steps (its int form is truncated and
     // the coarse fold above ignores < 4 units), so each motion entry's float is also folded at
     // 1/1024 unit: a Bar over a small span (0..1, 0..3) still redraws every visible fill step and
@@ -202,7 +206,21 @@ u64 ModRuntime::UiSignature(const StateSnapshot& s, u32 target_w, u32 target_h) 
     bool animating = false;
     bool visible_map = false;
     if (current_page < manifest.pages.size()) {
-        for (const auto& widget : manifest.pages[current_page].widgets) {
+        const auto& widgets = manifest.pages[current_page].widgets;
+        if (signature_widgets_page != current_page) {
+            // The widgets whose being visible matters here, by fields only a reload changes.
+            signature_widgets.clear();
+            for (size_t i = 0; i < widgets.size(); ++i) {
+                const Widget& w = widgets[i];
+                if (w.type == WidgetType::Map || WidgetSelfAnimates(w, false) ||
+                    (w.tint_blend && !w.tint_bind.empty())) {
+                    signature_widgets.push_back(static_cast<u32>(i));
+                }
+            }
+            signature_widgets_page = current_page;
+        }
+        for (const u32 index : signature_widgets) {
+            const Widget& widget = widgets[index];
             if (WidgetHidden(widget, s)) {
                 continue;
             }
@@ -1039,8 +1057,8 @@ void ModRuntime::PublishUi(StateSnapshot& snapshot) {
     }
     // UiSignature and the per-widget scan (BuildRenderExtras -> WidgetDependencyHash) read the
     // map state under map_state_mutex. The redraw worker holds that mutex for a whole map raster
-    // (25-250 ms per reveal on a desktop, several times that on a handheld), and this is the
-    // core-timing thread the guest's vsync event runs on: while a raster is in progress (or a
+    // (25-250 ms per reveal on a desktop, several times that on a handheld), and input
+    // and sampling wait for this thread: while a raster is in progress (or a
     // preempted short holder outlasts LockMapStateUnlessRaster's grace) this publish attempt is
     // skipped and the next publish tick retries (the worker could not start the job before the
     // raster ends anyway). Otherwise the mutex is held across each of the two reads (their own locks
@@ -1216,6 +1234,42 @@ void ModRuntime::PublishUi(StateSnapshot& snapshot) {
         std::ranges::any_of(render_extras.maps,
                             [](const RenderMapCandidate& m) { return m.dirty; })) {
         dirty_area = RectsArea(render_extras.other_clips);
+    }
+    // Pixels under an opaque, visible Map widget do not count either: RenderPage's static
+    // occlusion skip (mod_ui.cpp, static_occluders -- same eligibility) leaves every lower widget
+    // out there, so a partial pass repaints them with that one widget, while a page draw repaints
+    // the whole stack under it. Luminescent Platinum's town map is 66% of the canvas: counted, every
+    // pan or zoom frame became a page draw that blended three panel-sized translucent shadows the
+    // map hides (~15 of ~23 ms per frame on a desktop CPU).
+    if (dl == nullptr && dirty_area > 0 && manifest.map_style.opacity >= 1.0f &&
+        current_page < manifest.pages.size()) {
+        const auto occluded_in = [&](const std::array<s32, 4>& r) {
+            s64 covered = 0;
+            for (const Widget& w : manifest.pages[current_page].widgets) {
+                if (w.type != WidgetType::Map || w.anim || ((w.bg >> 24) & 0xFFu) != 0xFFu ||
+                    w.scroll_clip[2] > 0 || WidgetHidden(w, snapshot)) {
+                    continue;
+                }
+                const s32 x0 = std::max(r[0], w.rect[0]);
+                const s32 y0 = std::max(r[1], w.rect[1]);
+                const s32 x1 = std::min(r[0] + r[2], w.rect[0] + w.rect[2]);
+                const s32 y1 = std::min(r[1] + r[3], w.rect[1] + w.rect[3]);
+                if (x1 > x0 && y1 > y0) {
+                    // Occluders do not overlap in practice; the largest one is a safe lower bound.
+                    covered = std::max(covered, static_cast<s64>(x1 - x0) * (y1 - y0));
+                }
+            }
+            return covered;
+        };
+        s64 occluded = 0;
+        if (render_extras.clips.size() > 1) {
+            for (const auto& r : render_extras.clips) {
+                occluded += occluded_in(r);
+            }
+        } else {
+            occluded = occluded_in(anim_dirty);
+        }
+        dirty_area = std::max<s64>(0, dirty_area - occluded);
     }
     const bool area_cutover = dl == nullptr && canvas_area > 0 &&
                               dirty_area * 100 > canvas_area * kPartialAreaCutoverPercent;

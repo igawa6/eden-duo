@@ -7,6 +7,11 @@
 #pragma once
 
 #include "common/alignment.h"
+#include <algorithm>
+#include <array>
+#include <utility>
+#include <vector>
+
 #include "common/common_types.h"
 
 namespace VideoCommon {
@@ -16,6 +21,8 @@ class UsageTracker {
     static constexpr size_t BUFFER_BYTES_PER_BITSHIFT = 6;
     static constexpr size_t BUFFER_PAGE_SHIFT = 6 + BUFFER_BYTES_PER_BITSHIFT;
     static constexpr size_t BUFFER_PAGE_BYTES = 1 << BUFFER_PAGE_SHIFT;
+    /// Below this, tracking a range again is as cheap as looking it up
+    static constexpr size_t MIN_RECENT_PAGES = 8;
 public:
     explicit UsageTracker(size_t size) {
         const size_t num_pages = (size >> BUFFER_PAGE_SHIFT) + 1;
@@ -24,6 +31,7 @@ public:
 
     void Reset() noexcept {
         std::ranges::fill(pages, 0ULL);
+        recent_ranges.fill({});
     }
 
     void Track(u64 offset, u64 size) noexcept {
@@ -31,6 +39,15 @@ public:
         const size_t page_end = (offset + size) >> BUFFER_PAGE_SHIFT;
         if (page_end < page || page_end >= pages.size()) {
             return;
+        }
+        if (page_end - page >= MIN_RECENT_PAGES) {
+            // Draws bind the same large vertex and index ranges over and over
+            const std::pair range{offset, size};
+            if (std::ranges::find(recent_ranges, range) != recent_ranges.end()) {
+                return;
+            }
+            recent_ranges[next_recent_range] = range;
+            next_recent_range = (next_recent_range + 1) % recent_ranges.size();
         }
         TrackPage(page, offset, size);
         if (page == page_end) {
@@ -83,6 +100,9 @@ private:
 
 private:
     std::vector<u64> pages;
+    /// Large ranges already tracked since the last reset
+    std::array<std::pair<u64, u64>, 4> recent_ranges{};
+    size_t next_recent_range = 0;
 };
 
 } // namespace VideoCommon

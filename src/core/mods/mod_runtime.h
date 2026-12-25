@@ -25,8 +25,8 @@
 //   mod_re_tools.cpp, mod_console.cpp  dev-tools FooImpl bodies
 //   engine_ichigo.cpp, engine_mercury.cpp, engine_il2cpp.cpp  engine-specific decoders, fonts,
 //                         Dread's player finder, IL2CPP class and method lookups
-// Threads: Tick on the CoreTiming timing thread, RunRedrawJob on "DSModRedraw", OnGuestBreakpoint
-// on guest CPU threads, decodes on asset workers; shared mutexes are documented where declared.
+// Threads: Tick on "DSModTick" (inside the CoreTiming event in single-core mode), RunRedrawJob on
+// "DSModRedraw", OnGuestBreakpoint on guest CPU threads, decodes on asset workers; shared mutexes are documented where declared.
 
 #pragma once
 
@@ -61,6 +61,7 @@
 #include "core/mods/dsmod_module_extensions.h"
 #include "core/mods/mod_chart.h"
 #include "core/mods/mod_clock.h"
+#include "core/mods/mod_derived_exprs.h"
 #include "core/mods/mod_ease.h"
 #include "core/mods/mod_font_epoch.h"
 #include "core/mods/mod_host_values.h"
@@ -502,8 +503,11 @@ private:
     [[nodiscard]] Kernel::KProcess* OwnerProcess() const;
     [[nodiscard]] Core::Memory::Memory& OwnerMemory() const;
     [[nodiscard]] bool IsOwnerContext() const;
-    void RefuseChangedProcess(); // timing thread only; shows a built-in, action-free notice
+    void RefuseChangedProcess(); // tick thread only; shows a built-in, action-free notice
     void Tick(); // mod_runtime.cpp
+    void WakeTickThread();
+    void StopTickThread();
+    void TickThreadMain(std::stop_token stop);
     /// EDEN_DSMOD_AUTO_MGRFIND tail of Tick(), split into mod_re_tools.cpp.
     void TickAutoMgrFindImpl();                            // mod_re_tools.cpp
     void ApplyEnforceRules(const StateSnapshot& snapshot); // mod_state.cpp
@@ -1522,7 +1526,12 @@ private:
     /// Tick each selection was made: the snapshot of that tick predates a write that made the slot.
     std::unordered_map<std::string, u64> map_selection_tick;
     std::set<std::string> map_groups; ///< every dynamic marker group of the package
-    bool map_groups_ready{false};
+    bool map_groups_ready{false}; ///< map_groups and slot_writes are of the current manifest
+    /// The package's SlotWrite actions (name, action), the only ones PublishMapState looks at.
+    std::vector<std::pair<const std::string*, const Action*>> slot_writes;
+    /// The current page's widgets UiSignature has to look at, and the page they were listed for.
+    mutable std::vector<u32> signature_widgets;
+    mutable size_t signature_widgets_page{~size_t{0}};
     std::optional<std::pair<f64, f64>> last_map_tap; ///< world position of the latest map tap
     s64 map_tap_seq{0}; ///< bumped on every map tap, so readers can tell a new tap from the last
     /// Writes @map_tap_x/_y (float and int) and @map_tap_seq for the latest map tap.
@@ -1578,6 +1587,8 @@ private:
     /// Per derived value: whether it reads this tick's interaction state ("@..", "view_custom:..")
     /// directly or through another derived value; the post-tap pass recomputes only those.
     std::vector<u8> derived_volatile;
+    /// The "expr" entries: re-evaluated only when a value they read changed.
+    DerivedExprCache derived_exprs;
     /// Runtime 16: publishes @clock.* / @game.seconds each tick ahead of the derived pass
     /// (mod_clock.h). Its source is set in the constructor (game time = CoreTiming).
     ClockPublisher clock_points;
@@ -1792,6 +1803,11 @@ private:
     Manifest manifest;
     std::atomic<bool> idle_page{false}; ///< MarkIdlePage / IsIdlePage
     std::shared_ptr<Core::Timing::EventType> event;
+    static constexpr u32 MaxPendingTicks = 8;
+    std::mutex tick_mutex; ///< guards tick_pending only; never held during a tick
+    std::condition_variable_any tick_cv;
+    u32 tick_pending{0};
+    std::jthread tick_thread; ///< multi-core only; stopped first in ~ModRuntime
 
     VAddr main_region_begin{};
     u64 main_region_size{};
@@ -1839,7 +1855,7 @@ private:
     // fires redirect pc to the target with lr pointing back at the hook, so the return traps and
     // the original context can be restored. No foreign thread, no scratch memory.
     enum class CallState { Idle, Armed, InCall };
-    /// The timing thread arms calls while a CPU thread completes them at a guest breakpoint.
+    /// The tick thread arms calls while a CPU thread completes them at a guest breakpoint.
     /// Keep the small bridge state transitions serialized; expensive sampling/raster work never
     /// holds this lock. A recursive mutex lets bridge helpers install/remove their breakpoints.
     mutable std::recursive_mutex guest_bridge_mutex;
@@ -1891,6 +1907,18 @@ private:
     // Per-tick snapshot keys, built once (see PrefixedKeys). Tick thread only.
     PrefixedKeys flag_keys{"@flag:"};
     PrefixedKeys view_custom_keys{"view_custom:"};
+    PrefixedKeys view_zoom_keys{"@view_zoom:"};
+    PrefixedKeys view_pan_x_keys{"@view_pan_x:"};
+    PrefixedKeys view_pan_y_keys{"@view_pan_y:"};
+    PrefixedKeys view_touch_down_keys{"@view_touch_down:"};
+    PrefixedKeys map_view_cx_keys{"@map_view_cx:"};
+    PrefixedKeys map_view_cy_keys{"@map_view_cy:"};
+    PrefixedKeys map_view_ppw_keys{"@map_view_ppw:"};
+    PrefixedKeys map_view_x_keys{"@map_view_x:"};
+    PrefixedKeys map_view_y_keys{"@map_view_y:"};
+    PrefixedKeys map_view_w_keys{"@map_view_w:"};
+    PrefixedKeys map_view_h_keys{"@map_view_h:"};
+    PrefixedKeys map_view_rot_keys{"@map_view_rot:"};
     PrefixedKeys counter_keys{"@"};
     PrefixedKeys map_sel_keys{"@map_sel:"};
     PrefixedKeys map_sel_sx_keys{"@map_sel_sx:"};

@@ -98,6 +98,11 @@ public:
         return *render_semaphores[image_index];
     }
 
+    /// Rotation the presented picture must already have. The extent is that of the rotated image.
+    VkSurfaceTransformFlagBitsKHR GetPreTransform() const {
+        return pre_transform;
+    }
+
     u32 GetWidth() const {
         return width;
     }
@@ -115,6 +120,11 @@ private:
 
     /// The DSMod second screen: stamp every present slightly ahead (see Present).
     bool explicit_present_time{};
+    /// The DSMod second screen: create the images in the orientation of the panel.
+    bool pre_rotate{};
+    VkSurfaceTransformFlagBitsKHR pre_transform{VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR};
+    /// What the surface reported when the swapchain was created.
+    VkSurfaceTransformFlagBitsKHR surface_transform{VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR};
     u32 present_id{};
     void CreateSemaphores();
     void CreateImageViews();

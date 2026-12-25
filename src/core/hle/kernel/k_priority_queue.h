@@ -196,12 +196,8 @@ public:
         constexpr Member* GetFront(s32 core) const {
             ASSERT(IsValidCore(core));
 
-            const s32 priority = s32([](auto const& e) {
-                for (size_t i = 0; i < e.size(); ++i)
-                    if (e[i])
-                        return i;
-                return e.size();
-            }(m_available_priorities[core]));
+            // countr_zero gives 64 for an empty set, which is past LowestPriority
+            const s32 priority = std::countr_zero(m_available_priorities[core].to_ullong());
             if (priority <= LowestPriority) {
                 return m_queues[priority].GetFront(core);
             } else {
@@ -222,10 +218,11 @@ public:
 
         template<size_t N>
         constexpr size_t GetNextSet(std::bitset<N> const& bit, size_t n) const {
-            for (size_t i = n + 1; i < bit.size(); i++)
-                if (bit[i])
-                    return i;
-            return bit.size();
+            static_assert(N == 64);
+            if (n + 1 >= N) {
+                return N;
+            }
+            return size_t(std::countr_zero(bit.to_ullong() & (~0ULL << (n + 1))));
         }
 
         constexpr Member* GetNext(s32 core, const Member* member) const {

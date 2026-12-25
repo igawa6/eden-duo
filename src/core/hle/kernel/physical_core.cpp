@@ -4,6 +4,8 @@
 // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <utility>
+
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -240,26 +242,25 @@ bool PhysicalCore::IsInterrupted() const {
 }
 
 void PhysicalCore::Interrupt() {
-    // Lock core context.
-    std::scoped_lock lk{m_guard};
+    bool was_interrupted;
+    {
+        // Lock core context.
+        std::scoped_lock lk{m_guard};
 
-    // Load members.
-    auto* arm_interface = m_arm_interface;
-    auto* thread = m_current_thread;
+        // Add interrupt flag.
+        was_interrupted = std::exchange(m_is_interrupted, true);
 
-    // Add interrupt flag.
-    m_is_interrupted = true;
-
-    // Interrupt ourselves.
-    m_on_interrupt.notify_one();
-
-    // If there is no thread running, we are done.
-    if (arm_interface == nullptr) {
-        return;
+        // If a thread is running, interrupt the CPU. The core is not idle then.
+        if (m_arm_interface != nullptr) {
+            m_arm_interface->SignalInterrupt(m_current_thread);
+            return;
+        }
     }
 
-    // Interrupt the CPU.
-    arm_interface->SignalInterrupt(thread);
+    // Wake the core if it is idle. Do it without the lock, or it would wake just to wait for it.
+    if (!was_interrupted) {
+        m_on_interrupt.notify_one();
+    }
 }
 
 void PhysicalCore::ClearInterrupt() {

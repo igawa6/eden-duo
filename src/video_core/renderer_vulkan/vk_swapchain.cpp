@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -131,6 +132,7 @@ Swapchain::Swapchain(
 {
 #ifdef __ANDROID__
     explicit_present_time = dsmod_aux;
+    pre_rotate = dsmod_aux;
 #else
     (void)dsmod_aux;
 #endif
@@ -275,6 +277,12 @@ void Swapchain::Present(VkSemaphore render_semaphore) {
         break;
     case VK_SUBOPTIMAL_KHR:
         LOG_DEBUG(Render_Vulkan, "Suboptimal swapchain");
+        // The panel was turned, or its rotation was not known yet when the swapchain was created
+        if (pre_rotate && device.GetPhysical()
+                                  .GetSurfaceCapabilitiesKHR(VkSurfaceKHR(surface))
+                                  .currentTransform != surface_transform) {
+            is_suboptimal = true;
+        }
         break;
     case VK_ERROR_OUT_OF_DATE_KHR:
         is_outdated = true;
@@ -377,10 +385,29 @@ void Swapchain::CreateSwapchain(const VkSurfaceCapabilitiesKHR& capabilities) {
     // Request the size again to reduce the possibility of a TOCTOU race condition.
     const auto updated_capabilities = physical_device.GetSurfaceCapabilitiesKHR(VkSurfaceKHR(surface));
     swapchain_ci.imageExtent = ChooseSwapExtent(updated_capabilities, width, height);
+    pre_transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    if (pre_rotate) {
+        // PresentManager rotates the picture, see PreRotationPass
+        const VkSurfaceTransformFlagBitsKHR current = updated_capabilities.currentTransform;
+        surface_transform = current;
+        const bool sideways = current == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ||
+                              current == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
+        if (sideways || current == VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR) {
+            pre_transform = current;
+            swapchain_ci.preTransform = current;
+        }
+        if (sideways) {
+            std::swap(swapchain_ci.imageExtent.width, swapchain_ci.imageExtent.height);
+        }
+    }
     // Don't add code within this and the swapchain creation.
     swapchain = device.GetLogical().CreateSwapchainKHR(swapchain_ci);
 
     extent = swapchain_ci.imageExtent;
+    if (pre_rotate) {
+        LOG_INFO(Render_Vulkan, "DSMod aux swapchain: {}x{}, transform {:#x}", extent.width,
+                 extent.height, static_cast<u32>(pre_transform));
+    }
 
     images = swapchain.GetImages();
     image_count = static_cast<u32>(images.size());
