@@ -85,6 +85,7 @@ Companions are separate, installable **`.dsmod.zip` packages**, one per game, so
 | 61 | [The Witcher 3: Wild Hunt](https://github.com/igawa6/eden-duo-companions#the-witcher-3-wild-hunt) | `0100E67012924000` | 4.04b | ⭐<br><a href="https://github.com/mrsnicoleahall"><img src="https://img.shields.io/badge/mrsnicoleahall-181717?style=flat-square&logo=github&logoColor=white" alt="mrsnicoleahall"></a> |
 | 62 | [DRAGON QUEST XI S: Echoes of an Elusive Age - Definitive Edition](https://github.com/igawa6/eden-duo-companions#dragon-quest-xi-s-echoes-of-an-elusive-age-definitive-edition) | `01006C300E9F0000` | 1.0.3 | ⭐<br><a href="https://github.com/mrsnicoleahall"><img src="https://img.shields.io/badge/mrsnicoleahall-181717?style=flat-square&logo=github&logoColor=white" alt="mrsnicoleahall"></a> |
 | 63 | [Donkey Kong Country: Tropical Freeze](https://github.com/igawa6/eden-duo-companions#donkey-kong-country-tropical-freeze) | `0100C1F0051B6000` | 1.0.2 (v131072) | ⭐<br><a href="https://github.com/Sauce4117"><img src="https://img.shields.io/badge/Sauce4117-181717?style=flat-square&logo=github&logoColor=white" alt="Sauce4117"></a> |
+| 64 | [Persona 4 Golden](https://github.com/igawa6/eden-duo-companions#persona-4-golden) | `010062B01525C000` | 1.0.2 | ⭐<br><a href="https://github.com/revvv991"><img src="https://img.shields.io/badge/revvv991-181717?style=flat-square&logo=github&logoColor=white" alt="revvv991"></a> |
 
 ⭐ Companion contributor. Big thanks for your mods creation!
 
