@@ -794,6 +794,22 @@ void ParseNav(const nlohmann::json& json, NavConfig& out) {
     if (j.contains("src") && j.at("src").is_string()) {
         out.src = j.at("src").get<std::string>();
     }
+    if (j.contains("slice")) {
+        const auto& sl = j.at("slice");
+        const auto inset = [](const nlohmann::json& v) {
+            return static_cast<s32>(std::clamp<s64>(ParseNumber(v), 0, 1 << 16));
+        };
+        if (sl.is_array() && sl.size() == 4) {
+            for (size_t i = 0; i < 4; ++i) {
+                out.slice[i] = inset(sl[i]);
+            }
+        } else if (!sl.is_array()) {
+            out.slice.fill(inset(sl));
+        }
+    }
+    if (j.contains("outset") && j.at("outset").is_number()) {
+        out.outset = static_cast<s32>(std::clamp(j.at("outset").get<f64>(), -256.0, 256.0));
+    }
     if (j.contains("haptic")) {
         if (const auto strength = ParseHapticStrength(j.at("haptic"))) {
             out.haptic = static_cast<s8>(*strength);
@@ -1083,6 +1099,8 @@ std::shared_ptr<const MapWidgetExtras> ParseMapWidgetExtras(const nlohmann::json
                                      "image_bind",
                                      "marker_rotate_bind",
                                      "view_rotate_bind",
+                                     "marker_inset",
+                                     "view_top_inset",
                                      "marker_tint",
                                      "overlays"};
     if (std::ranges::none_of(keys, [&](const char* k) { return w.contains(k); })) {
@@ -1146,6 +1164,10 @@ std::shared_ptr<const MapWidgetExtras> ParseMapWidgetExtras(const nlohmann::json
     extras->image_bind = bind_name("image_bind");
     extras->marker_rotate_bind = bind_name("marker_rotate_bind");
     extras->view_rotate_bind = bind_name("view_rotate_bind"); // runtime 22
+    extras->marker_inset =
+        static_cast<s32>(std::clamp(JsonFloat(w, "marker_inset", 0.0f), 0.0f, 1024.0f));
+    extras->view_top_inset =
+        static_cast<s32>(std::clamp(JsonFloat(w, "view_top_inset", 0.0f), 0.0f, 4096.0f));
     extras->marker_tint = ParseColor(w, "marker_tint", 0xFFFFFFFFu);
     if (w.contains("overlays") && w.at("overlays").is_array()) {
         for (const auto& o : w.at("overlays")) {

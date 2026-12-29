@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <array>
 #include <string>
 
 #include "common/common_types.h"
@@ -32,6 +33,13 @@ struct NavConfig {
     u32 color{0xFFFFC107u};
     s32 frame{3};
     std::string src;
+    /// "slice": the 9-slice insets {l, t, r, b} (source px of "src"; one number = all four) that
+    /// keep the picture's corners at their own size while the frame stretches, like an image's
+    /// "fill": "slice". All 0 (absent) = "src" stretched over the whole rect, as before.
+    std::array<s32, 4> slice{0, 0, 0, 0};
+    /// "outset": px the focused widget's rect grows on every side before the frame is drawn
+    /// (negative shrinks it). 0 (absent) = the widget's own rect, as before.
+    s32 outset{0};
     /// Strength of the haptic played when the focus moves ("haptic" here, or "haptics": {"nav":
     /// ...}); -1 = none. A HapticOverride value.
     s8 haptic{-1};

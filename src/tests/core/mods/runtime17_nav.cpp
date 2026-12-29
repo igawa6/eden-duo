@@ -375,6 +375,77 @@ TEST_CASE("DSMod nav: the focus frame", "[dsmod][runtime17][nav]") {
     REQUIRE(PixelAt(canvas, 10, 10) == 0xFF00FF00u);
 }
 
+TEST_CASE("DSMod nav: the focus frame's slice and outset", "[dsmod][runtime17][nav]") {
+    SECTION("parse") {
+        auto j = MinimalManifest();
+        j["nav"] = {{"src", "file:f.png"}};
+        Manifest m = Parse(j);
+        REQUIRE(m.nav.slice == std::array<s32, 4>{0, 0, 0, 0});
+        REQUIRE(m.nav.outset == 0);
+        j["nav"] = {{"src", "file:f.png"}, {"slice", 6}, {"outset", 4}};
+        m = Parse(j);
+        REQUIRE(m.nav.slice == std::array<s32, 4>{6, 6, 6, 6});
+        REQUIRE(m.nav.outset == 4);
+        j["nav"] = {{"slice", {1, 2, 3, 4}}, {"outset", -2}};
+        m = Parse(j);
+        REQUIRE(m.nav.slice == std::array<s32, 4>{1, 2, 3, 4});
+        REQUIRE(m.nav.outset == -2);
+    }
+    Canvas canvas;
+    canvas.Resize(100, 60);
+    Page page;
+    Widget cell = Button({10, 10, 30, 30}, "c");
+    cell.bg = 0xFF00FF00u;
+    cell.color = 0;
+    page.widgets.push_back(cell);
+    Manifest manifest;
+    manifest.background = 0xFF000000u;
+    StateSnapshot s;
+    s.ints["@nav.active"] = 1;
+    s.ints["@nav.x"] = 10;
+    s.ints["@nav.y"] = 10;
+    s.ints["@nav.w"] = 30;
+    s.ints["@nav.h"] = 30;
+    SECTION("outset grows the rect on every side") {
+        manifest.nav.color = 0xFFFF0000u;
+        manifest.nav.frame = 0;
+        REQUIRE(RenderPage(canvas, manifest, page, s));
+        REQUIRE(PixelAt(canvas, 9, 9) == 0xFF000000u);
+        REQUIRE(PixelAt(canvas, 40, 40) == 0xFF000000u);
+        manifest.nav.outset = 3;
+        REQUIRE(RenderPage(canvas, manifest, page, s));
+        REQUIRE(PixelAt(canvas, 7, 7) == 0xFFFF0000u);
+        REQUIRE(PixelAt(canvas, 42, 42) == 0xFFFF0000u);
+        REQUIRE(PixelAt(canvas, 6, 6) == 0xFF000000u);
+        REQUIRE(PixelAt(canvas, 43, 43) == 0xFF000000u);
+    }
+    SECTION("slice keeps the picture's corners at their own size") {
+        auto ring = std::make_shared<Image>();
+        ring->w = 8;
+        ring->h = 8;
+        ring->pixels.assign(64, 0xFF0000FFu);
+        for (u32 y = 0; y < 8; ++y) {
+            for (u32 x = 0; x < 8; ++x) {
+                if ((x < 2 || x >= 6) && (y < 2 || y >= 6)) {
+                    ring->pixels[y * 8 + x] = 0xFFFF0000u;
+                }
+            }
+        }
+        const ImageProvider images = [&](const std::string& src) -> std::shared_ptr<const Image> {
+            return src == "file:ring.png" ? ring : nullptr;
+        };
+        manifest.nav.src = "file:ring.png";
+        REQUIRE(RenderPage(canvas, manifest, page, s, images));
+        REQUIRE(PixelAt(canvas, 15, 15) == 0xFFFF0000u);
+        manifest.nav.slice = {2, 2, 2, 2};
+        REQUIRE(RenderPage(canvas, manifest, page, s, images));
+        REQUIRE(PixelAt(canvas, 11, 11) == 0xFFFF0000u);
+        REQUIRE(PixelAt(canvas, 38, 38) == 0xFFFF0000u);
+        REQUIRE(PixelAt(canvas, 15, 15) == 0xFF0000FFu);
+        REQUIRE(PixelAt(canvas, 12, 11) == 0xFF0000FFu);
+    }
+}
+
 TEST_CASE("DSMod nav: the HID gate suppresses the game's pad", "[dsmod][runtime17][nav]") {
     namespace Gate = Core::HID::DSModPadGate;
     Gate::Reset();

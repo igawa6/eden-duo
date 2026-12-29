@@ -1070,18 +1070,22 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
         s32 x, y, w, h;
         std::array<s32, 4> clip; ///< the widget's clip (an animated group's box)
         float alpha;
+        std::array<s32, 4> slice; ///< 9-slice insets of `src` (nav "slice"); all 0 = stretch
     };
     std::vector<HighlightAt> highlights;
     // Runtime 17: the controller focus frame ("@nav.*", ModRuntime::UpdateNav), painted like a
     // selection highlight with the manifest's "nav" style.
     if (snapshot.GetInt("@nav.active") != 0 && snapshot.GetInt("@nav.w") > 0 &&
         snapshot.GetInt("@nav.h") > 0) {
-        highlights.push_back({manifest.nav.src,
-                              manifest.nav.color,
-                              manifest.nav.frame, static_cast<s32>(snapshot.GetInt("@nav.x")),
-                              static_cast<s32>(snapshot.GetInt("@nav.y")),
-                              static_cast<s32>(snapshot.GetInt("@nav.w")),
-                              static_cast<s32>(snapshot.GetInt("@nav.h")), frame_clip, 1.0f});
+        const s32 grow = manifest.nav.outset;
+        const s32 nw = static_cast<s32>(snapshot.GetInt("@nav.w")) + 2 * grow;
+        const s32 nh = static_cast<s32>(snapshot.GetInt("@nav.h")) + 2 * grow;
+        if (nw > 0 && nh > 0) {
+            highlights.push_back({manifest.nav.src, manifest.nav.color, manifest.nav.frame,
+                                  static_cast<s32>(snapshot.GetInt("@nav.x")) - grow,
+                                  static_cast<s32>(snapshot.GetInt("@nav.y")) - grow, nw, nh,
+                                  frame_clip, 1.0f, manifest.nav.slice});
+        }
     }
     const auto draw_highlights = [&] {
         for (const auto& hl : highlights) {
@@ -1090,7 +1094,14 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
             bool drawn = false;
             if (!hl.src.empty() && images) {
                 if (const std::shared_ptr<const Image> img = images(hl.src); img != nullptr) {
-                    canvas.DrawImage(hl.x, hl.y, hl.w, hl.h, *img, 0xFFFFFFFFu);
+                    if (hl.slice == std::array<s32, 4>{0, 0, 0, 0}) {
+                        canvas.DrawImage(hl.x, hl.y, hl.w, hl.h, *img, 0xFFFFFFFFu);
+                    } else {
+                        static thread_local Image sliced;
+                        ComposeImageFill(sliced, hl.w, hl.h, *img, 0, 0, static_cast<s32>(img->w),
+                                         static_cast<s32>(img->h), ImageFill::Slice, hl.slice);
+                        canvas.DrawImage(hl.x, hl.y, hl.w, hl.h, sliced, 0xFFFFFFFFu);
+                    }
                     drawn = true;
                 }
             }
@@ -1498,7 +1509,7 @@ bool RenderPage(Canvas& canvas, const Manifest& manifest, const Page& page,
             }
             if (lit) {
                 highlights.push_back({widget.highlight_src, widget.highlight_color, widget.frame, x,
-                                      y, rw, rh, widget_clip, widget_alpha});
+                                      y, rw, rh, widget_clip, widget_alpha, {0, 0, 0, 0}});
             }
         }
         const s64 maximum = widget.max_bind.empty()
