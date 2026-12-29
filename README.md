@@ -90,6 +90,7 @@ Companions are separate, installable **`.dsmod.zip` packages**, one per game, so
 | 66 | [OCTOPATH TRAVELER](https://github.com/igawa6/eden-duo-companions#octopath-traveler) | `010057D006492000` | 1.0.5 (v327680) | ⭐<br><a href="https://github.com/GeigeeTech"><img src="https://img.shields.io/badge/GeigeeTech-181717?style=flat-square&logo=github&logoColor=white" alt="GeigeeTech"></a> |
 | 67 | [Hades](https://github.com/igawa6/eden-duo-companions#hades) | `0100535012974000` | Base, v589824 | ⭐<br><a href="https://github.com/nathacks"><img src="https://img.shields.io/badge/nathacks-181717?style=flat-square&logo=github&logoColor=white" alt="nathacks"></a> |
 | 68 | [Rhythm Heaven Groove](https://github.com/igawa6/eden-duo-companions#rhythm-heaven-groove) | `0100D9F01D474000` | Base (no update) | ⭐<br><a href="https://github.com/yizerah"><img src="https://img.shields.io/badge/yizerah-181717?style=flat-square&logo=github&logoColor=white" alt="yizerah"></a> |
+| 69 | [Unicorn Overlord](https://github.com/igawa6/eden-duo-companions#unicorn-overlord) | `010069401ADB8000` | 1.05 (v262144) | ⭐<br><a href="https://github.com/AwsomeFox"><img src="https://img.shields.io/badge/AwsomeFox-181717?style=flat-square&logo=github&logoColor=white" alt="AwsomeFox"></a> |
 
 ⭐ Companion contributor. Big thanks for your mods creation!
 
