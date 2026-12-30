@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <span>
@@ -58,9 +59,21 @@ const Widget* ModRuntime::FindWidgetByKey(const std::string& key) const {
         return nullptr;
     }
     const auto& page = manifest.pages[current_page];
+    // WidgetKey(page, i) == key, without building a key per widget: asked several times a tick.
+    size_t unnamed = ~size_t{0}; // the index a "<page>#<i>" key names
+    if (const size_t at = page.id.size();
+        key.size() > at + 1 && key[at] == '#' && key.starts_with(page.id)) {
+        size_t value = 0;
+        const char* const last = key.data() + key.size();
+        const auto [end, error] = std::from_chars(key.data() + at + 1, last, value);
+        if (error == std::errc{} && end == last && (key[at + 1] != '0' || key.size() == at + 2)) {
+            unnamed = value;
+        }
+    }
     for (size_t i = 0; i < page.widgets.size(); ++i) {
-        if (WidgetKey(page, i) == key) {
-            return &page.widgets[i];
+        const Widget& w = page.widgets[i];
+        if (w.id.empty() ? i == unnamed : w.id == key) {
+            return &w;
         }
     }
     return nullptr;
@@ -1848,6 +1861,12 @@ void ModRuntime::PublishMapState(StateSnapshot& snapshot, bool with_flags) {
                 map_groups.insert(dm.group);
             }
         }
+        slot_writes.clear();
+        for (const auto& [name, action] : manifest.actions) {
+            if (action.kind == ActionKind::SlotWrite) {
+                slot_writes.emplace_back(&name, &action);
+            }
+        }
         map_groups_ready = true;
     }
     // map_records_page/map_draw_records_published are read under map_records_mutex from here on
@@ -1862,15 +1881,15 @@ void ModRuntime::PublishMapState(StateSnapshot& snapshot, bool with_flags) {
     if (records_current) {
         std::scoped_lock rlk{map_records_mutex};
         for (const auto& rec : map_draw_records_published) {
-            snapshot.floats["@map_view_cx:" + rec.area] = rec.cx;
-            snapshot.floats["@map_view_cy:" + rec.area] = rec.cy;
-            snapshot.floats["@map_view_ppw:" + rec.area] = rec.ppw;
-            snapshot.floats["@map_view_x:" + rec.area] = rec.rect[0];
-            snapshot.floats["@map_view_y:" + rec.area] = rec.rect[1];
-            snapshot.floats["@map_view_w:" + rec.area] = rec.rect[2];
-            snapshot.floats["@map_view_h:" + rec.area] = rec.rect[3];
+            snapshot.floats[map_view_cx_keys(rec.area)] = rec.cx;
+            snapshot.floats[map_view_cy_keys(rec.area)] = rec.cy;
+            snapshot.floats[map_view_ppw_keys(rec.area)] = rec.ppw;
+            snapshot.floats[map_view_x_keys(rec.area)] = rec.rect[0];
+            snapshot.floats[map_view_y_keys(rec.area)] = rec.rect[1];
+            snapshot.floats[map_view_w_keys(rec.area)] = rec.rect[2];
+            snapshot.floats[map_view_h_keys(rec.area)] = rec.rect[3];
             // Runtime 22: the turn (view_rotate_bind), degrees clockwise; 0 = north-up.
-            snapshot.floats["@map_view_rot:" + rec.area] = rec.rotation;
+            snapshot.floats[map_view_rot_keys(rec.area)] = rec.rotation;
         }
     }
     if (!map_selections.empty() && !manifest.pages.empty()) {
@@ -1950,10 +1969,9 @@ void ModRuntime::PublishMapState(StateSnapshot& snapshot, bool with_flags) {
         snapshot.ints[map_sel_sy_keys(group)] = sy;
     }
     PublishMapTap(snapshot);
-    for (const auto& [name, action] : manifest.actions) {
-        if (action.kind != ActionKind::SlotWrite) {
-            continue;
-        }
+    for (const auto& [name_ref, action_ref] : slot_writes) {
+        const std::string& name = *name_ref;
+        const auto& action = *action_ref;
         const auto slot = manifest.points.find(action.slot);
         if (slot == manifest.points.end()) {
             continue;

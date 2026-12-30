@@ -28,6 +28,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -96,5 +97,10 @@ using ExprLookup = std::function<std::optional<f64>(const std::string&)>;
 /// Evaluates a compiled program. A failed program gives 0; a missing name gives nullopt (see the
 /// header comment); a non-finite result gives nullopt.
 std::optional<f64> EvaluateExpr(const ExprProgram& program, const ExprLookup& lookup);
+
+/// The same with every name already read: values[i] is what program.refs[i] reads (nullopt =
+/// missing). Allocates nothing.
+std::optional<f64> EvaluateExprValues(const ExprProgram& program,
+                                      std::span<const std::optional<f64>> values);
 
 } // namespace Core::Mods

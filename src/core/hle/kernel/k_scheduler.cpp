@@ -53,13 +53,9 @@ void KScheduler::RequestScheduleOnInterrupt(KernelCore& kernel) {
     }
 }
 
-void KScheduler::DisableScheduling(KernelCore& kernel) {
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 0);
-    GetCurrentThread(kernel).DisableDispatch(kernel);
-}
-
 void KScheduler::EnableScheduling(KernelCore& kernel, u64 cores_needing_scheduling) {
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 1);
+    KThread& cur_thread = GetCurrentThread(kernel);
+    ASSERT(cur_thread.GetDisableDispatchCount() >= 1);
 
     auto* scheduler{kernel.CurrentScheduler()};
 
@@ -71,8 +67,8 @@ void KScheduler::EnableScheduling(KernelCore& kernel, u64 cores_needing_scheduli
 
     scheduler->RescheduleOtherCores(kernel, cores_needing_scheduling);
 
-    if (GetCurrentThread(kernel).GetDisableDispatchCount() > 1) {
-        GetCurrentThread(kernel).EnableDispatch(kernel);
+    if (cur_thread.GetDisableDispatchCount() > 1) {
+        cur_thread.EnableDispatch(kernel);
     } else {
         scheduler->RescheduleCurrentCore(kernel);
     }
@@ -124,9 +120,10 @@ void KScheduler::PreemptSingleCore(KernelCore& kernel) {
 
 void KScheduler::RescheduleCurrentCore(KernelCore& kernel) {
     ASSERT(!kernel.IsPhantomModeForSingleCore());
-    ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() == 1);
 
-    GetCurrentThread(kernel).EnableDispatch(kernel);
+    KThread& cur_thread = GetCurrentThread(kernel);
+    ASSERT(cur_thread.GetDisableDispatchCount() == 1);
+    cur_thread.EnableDispatch(kernel);
 
     if (m_state.needs_scheduling.load()) {
         // Disable interrupts, and then check again if rescheduling is needed.
@@ -418,6 +415,7 @@ void KScheduler::ScheduleImpl(KernelCore& kernel) {
 void KScheduler::ScheduleImplFiber(KernelCore& kernel) {
     KThread* const cur_thread{m_switch_cur_thread};
     KThread* highest_priority_thread{m_switch_highest_priority_thread};
+    u32 spins = 0;
 
     // If we're not coming from scheduling (i.e., we came from SC preemption),
     // we should restart the scheduling loop directly. Not accurate to HOS.
@@ -456,6 +454,10 @@ void KScheduler::ScheduleImplFiber(KernelCore& kernel) {
                 // If we do, another core is interfering, and we must start again.
                 goto retry;
             }
+
+            // The thread is still leaving another core. Sleep until it is out, or until
+            // RescheduleCores says that needs_scheduling changed.
+            highest_priority_thread->m_context_guard.WaitHint(spins);
         }
 
         // It's time to switch the thread.
@@ -465,10 +467,6 @@ void KScheduler::ScheduleImplFiber(KernelCore& kernel) {
         // Check if we need scheduling. If we do, then we can't complete the switch and should
         // retry.
         if (m_state.needs_scheduling.load(std::memory_order_seq_cst)) {
-            // Some libc++ lazily init mutex
-            [[maybe_unused]] auto const can_lock = highest_priority_thread->m_context_guard.try_lock();
-            DEBUG_ASSERT(!can_lock);
-
             // Our switch failed.
             // We should unlock the thread context, and then retry.
             highest_priority_thread->m_context_guard.unlock();
@@ -500,10 +498,6 @@ void KScheduler::Unload(KernelCore& kernel, KThread* thread) {
 
     // Check if the thread is terminated by checking the DPC flags.
     if ((thread->GetStackParameters().dpc_flags & static_cast<u32>(DpcFlag::Terminated)) == 0) {
-        // Some libc++ lazily init mutex
-        [[maybe_unused]] auto const can_lock = thread->m_context_guard.try_lock();
-        DEBUG_ASSERT(!can_lock);
-
         // The thread isn't terminated, so we want to unlock it.
         thread->m_context_guard.unlock();
     }
@@ -884,6 +878,11 @@ void KScheduler::RescheduleOtherCores(KernelCore& kernel, u64 cores_needing_sche
 }
 
 void KScheduler::RescheduleCores(KernelCore& kernel, u64 core_mask) {
+    if (core_mask != 0) {
+        // A core waiting for a thread's context must see its needs_scheduling.
+        KContextGuard::WakeWaiters();
+    }
+
     // Send IPI
     for (size_t i = 0; i < Core::Hardware::NUM_CPU_CORES; i++) {
         if (core_mask & (1ULL << i)) {

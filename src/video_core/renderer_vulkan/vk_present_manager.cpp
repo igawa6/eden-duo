@@ -10,6 +10,7 @@
 #ifdef HAS_LSFG
 #include "video_core/renderer_vulkan/present/lsfg_common.h"
 #endif
+#include "video_core/renderer_vulkan/present/pre_rotation_pass.h"
 #include "video_core/renderer_vulkan/vk_present_manager.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
@@ -227,9 +228,19 @@ void PresentManager::RecreateFrame(Frame* frame, u32 width, u32 height, VkFormat
         storage_usage = VK_IMAGE_USAGE_STORAGE_BIT;
     }
 
+    // Without the list of view formats the driver has to allow for any of them, and Turnip then makes
+    // the image linear and uncompressed.
+    const std::array view_formats{swapchain.GetImageFormat(), image_view_format};
+    const VkImageFormatListCreateInfo format_list{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO_KHR,
+        .pNext = nullptr,
+        .viewFormatCount = view_formats[0] == view_formats[1] ? 1U : 2U,
+        .pViewFormats = view_formats.data(),
+    };
+
     frame->image = memory_allocator.CreateImage({
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .pNext = nullptr,
+        .pNext = device.IsKhrImageFormatListSupported() ? &format_list : nullptr,
         .flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = swapchain.GetImageFormat(),
@@ -362,6 +373,13 @@ void PresentManager::PresentThread(std::stop_token token) {
 }
 
 void PresentManager::RecreateSwapchain(Frame* frame) {
+    if (pre_rotation) {
+        {
+            std::scoped_lock submit_lock{scheduler.submit_mutex};
+            void(device.GetLogical().WaitIdle());
+        }
+        pre_rotation->ReleaseTargets();
+    }
     swapchain.Create(*surface, frame->width, frame->height); // Pass raw pointer
     SetImageCount();
 }
@@ -429,29 +447,7 @@ void PresentManager::CopyToSwapchain(Frame* frame) {
     DiscardFrame(frame);
 }
 
-void PresentManager::CopyToSwapchainImpl(Frame* frame) {
-
-    // If the size of the incoming frames has changed, recreate the swapchain
-    // to account for that.
-    const bool is_suboptimal = swapchain.NeedsRecreation();
-    const bool size_changed =
-        swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height;
-    if (is_suboptimal || size_changed) {
-        RecreateSwapchain(frame);
-    }
-
-    while (swapchain.AcquireNextImage()) {
-        RecreateSwapchain(frame);
-    }
-
-    const vk::CommandBuffer cmdbuf{frame->cmdbuf};
-    cmdbuf.Begin({
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .pNext = nullptr,
-        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-        .pInheritanceInfo = nullptr,
-    });
-
+void PresentManager::RecordBlit(vk::CommandBuffer cmdbuf, Frame* frame) {
     const VkImage image{swapchain.CurrentImage()};
     const VkExtent2D extent = swapchain.GetExtent();
     const std::array pre_barriers{
@@ -547,6 +543,41 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
 
     cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT, {},
                            {}, {}, post_barriers);
+}
+
+void PresentManager::CopyToSwapchainImpl(Frame* frame) {
+
+    // If the size of the incoming frames has changed, recreate the swapchain
+    // to account for that.
+    const bool is_suboptimal = swapchain.NeedsRecreation();
+    const bool size_changed =
+        swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height;
+    if (is_suboptimal || size_changed) {
+        RecreateSwapchain(frame);
+    }
+
+    while (swapchain.AcquireNextImage()) {
+        RecreateSwapchain(frame);
+    }
+
+    const vk::CommandBuffer cmdbuf{frame->cmdbuf};
+    cmdbuf.Begin({
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .pNext = nullptr,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+        .pInheritanceInfo = nullptr,
+    });
+
+    const bool rotate = swapchain.GetPreTransform() != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    if (rotate) {
+        if (!pre_rotation) {
+            pre_rotation = std::make_unique<PreRotationPass>(
+                device, swapchain.GetImageViewFormat(), frames.size());
+        }
+        pre_rotation->Record(cmdbuf, swapchain, *frame);
+    } else {
+        RecordBlit(cmdbuf, frame);
+    }
 
     cmdbuf.End();
 
@@ -554,9 +585,9 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
     const VkSemaphore render_semaphore = swapchain.CurrentRenderSemaphore();
     const std::array wait_semaphores = {present_semaphore, *frame->render_ready};
 
-    static constexpr std::array<VkPipelineStageFlags, 2> wait_stage_masks{
-        VK_PIPELINE_STAGE_TRANSFER_BIT,
-        VK_PIPELINE_STAGE_TRANSFER_BIT,
+    const std::array<VkPipelineStageFlags, 2> wait_stage_masks{
+        rotate ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
+        rotate ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
     };
 
     const VkSubmitInfo submit_info{

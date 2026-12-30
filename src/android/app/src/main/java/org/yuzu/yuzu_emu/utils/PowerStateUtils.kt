@@ -5,21 +5,14 @@ package org.yuzu.yuzu_emu.utils
 
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 
 object PowerStateUtils {
 
-    @JvmStatic
-    fun getBatteryInfo(context: Context?): IntArray {
-        if (context == null) {
-            return intArrayOf(0, 0, 0) // Percentage, IsCharging, HasBattery
-        }
-
+    /** Percentage, IsCharging, HasBattery from an ACTION_BATTERY_CHANGED intent. */
+    fun getBatteryInfo(context: Context, batteryStatusIntent: Intent?): IntArray {
         val results = intArrayOf(100, 0, 1)
-        val iFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val batteryStatusIntent: Intent? = context.registerReceiver(null, iFilter)
 
         if (batteryStatusIntent != null) {
             val present = batteryStatusIntent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)

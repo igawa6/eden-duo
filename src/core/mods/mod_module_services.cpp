@@ -785,6 +785,7 @@ void ModRuntime::InstallModuleAreas() {
     widget_sig_page = ~size_t{0};
     interact_groups_ready = false;
     map_groups_ready = false;
+    signature_widgets_page = ~size_t{0};
     map_draw_records.clear();
     {
         std::scoped_lock rlk{map_records_mutex};

@@ -43,8 +43,8 @@ namespace Service::HID {
 
 // Updating period for each HID device.
 // Period time is obtained by measuring the number of samples in a second on HW using a homebrew
-// Correct npad_update_ns is 4ms this is overclocked to lower input lag
-constexpr auto npad_update_ns = std::chrono::nanoseconds{1 * 1000 * 1000};    // (1ms, 1000Hz)
+// The npad is also sampled as soon as an input changes, see npad_input_event
+constexpr auto npad_update_ns = std::chrono::nanoseconds{4 * 1000 * 1000};    // (4ms, 250Hz)
 constexpr auto default_update_ns = std::chrono::nanoseconds{4 * 1000 * 1000}; // (4ms, 1000Hz)
 constexpr auto mouse_keyboard_update_ns = std::chrono::nanoseconds{8 * 1000 * 1000}; // (8ms, 125Hz)
 constexpr auto motion_update_ns = std::chrono::nanoseconds{5 * 1000 * 1000};         // (5ms, 200Hz)
@@ -61,6 +61,15 @@ ResourceManager::ResourceManager(Core::System& system_,
                                                       UpdateNpad(ns_late);
                                                       return std::nullopt;
                                                   });
+    npad_input_event = Core::Timing::CreateEvent(
+        "HID::InputPadCallback",
+        [this](s64 time,
+               std::chrono::nanoseconds ns_late) -> std::optional<std::chrono::nanoseconds> {
+            // Clear it first: a change during the update needs another one.
+            npad_input_pending = false;
+            UpdateNpad(ns_late);
+            return std::nullopt;
+        });
     default_update_event = Core::Timing::CreateEvent(
         "HID::UpdateDefaultCallback",
         [this](s64 time,
@@ -85,6 +94,11 @@ ResourceManager::ResourceManager(Core::System& system_,
 }
 
 ResourceManager::~ResourceManager() {
+    // No more updates on input. Unscheduling waits for one in progress, which may clear the flag.
+    for (int i = 0; i < 2; ++i) {
+        npad_input_pending = true;
+        system.CoreTiming().UnscheduleEvent(npad_input_event);
+    }
     system.CoreTiming().UnscheduleEvent(npad_update_event);
     system.CoreTiming().UnscheduleEvent(default_update_event);
     system.CoreTiming().UnscheduleEvent(mouse_keyboard_update_event);
@@ -224,7 +238,11 @@ void ResourceManager::InitializeHidCommonSampler() {
     debug_mouse = std::make_shared<DebugMouse>(system.HIDCore());
     keyboard = std::make_shared<Keyboard>(system.HIDCore());
     unique_pad = std::make_shared<UniquePad>(system.HIDCore());
-    npad = std::make_shared<NPad>(system.HIDCore(), service_context);
+    npad = std::make_shared<NPad>(system.HIDCore(), service_context, [this] {
+        if (!npad_input_pending.exchange(true)) {
+            system.CoreTiming().ScheduleEvent(std::chrono::nanoseconds{0}, npad_input_event);
+        }
+    });
     home_button = std::make_shared<HomeButton>(system.HIDCore());
     sleep_button = std::make_shared<SleepButton>(system.HIDCore());
     capture_button = std::make_shared<CaptureButton>(system.HIDCore());
@@ -251,6 +269,7 @@ void ResourceManager::InitializeHidCommonSampler() {
     capture_button->SetAppletResource(applet_resource, &shared_mutex);
 
     system.CoreTiming().ScheduleLoopingEvent(npad_update_ns, npad_update_ns, npad_update_event);
+    npad_input_pending = false;
     system.CoreTiming().ScheduleLoopingEvent(default_update_ns, default_update_ns,
                                              default_update_event);
     system.CoreTiming().ScheduleLoopingEvent(mouse_keyboard_update_ns, mouse_keyboard_update_ns,

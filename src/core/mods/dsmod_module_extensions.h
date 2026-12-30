@@ -77,7 +77,7 @@ typedef struct EdenDsmodModuleExtensions {
     uint32_t struct_size;
     uint64_t abi_hash;
     void (*configure)(void* instance, const EdenDsmodHostExtensions* host);
-    // Runs serialized with sample/tick on the timing thread. Return true only if accepted,
+    // Runs serialized with sample/tick on the tick thread. Return true only if accepted,
     // not as proof that a guest operation completed. Result state is published by the reader.
     // Runtime 16: false (or a throw) refuses the action: the "refused" haptic, no follow-up.
     // The action's gates may read "@sel:<group>" / "@drag*" as of the tap or drop.

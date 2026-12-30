@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -387,6 +389,48 @@ TEST_CASE("DSMod metadata over 4 MiB needs min_runtime 27", "[dsmod][load-plan]"
     REQUIRE_FALSE(PackageMetadataFits(file(9 * MiB), declared(27, 27)));
     REQUIRE_FALSE(PackageMetadataFits(file(9 * MiB), declared(26, 0)));
     REQUIRE(PackageMetadataFits(nullptr, 0));
+}
+
+TEST_CASE("DSMod load plan package is selected once per boot", "[dsmod][load-plan][boot]") {
+    BootPackageCache<std::string> cache;
+    int selections = 0;
+    std::optional<std::string> on_disk = "first";
+    const auto select = [&] {
+        ++selections;
+        return on_disk;
+    };
+
+    // First call of a boot (refresh), then the loader's other calls.
+    REQUIRE(*cache.Get(PlanTitle, true, select) == "first");
+    on_disk = "second";
+    REQUIRE(*cache.Get(PlanTitle, false, select) == "first");
+    REQUIRE(*cache.Get(PlanTitle, false, select) == "first");
+    REQUIRE(selections == 1);
+
+    SECTION("the first call of the next boot reads the packages again") {
+        REQUIRE(*cache.Get(PlanTitle, true, select) == "second");
+        REQUIRE(*cache.Get(PlanTitle, false, select) == "second");
+        REQUIRE(selections == 2);
+    }
+    SECTION("no package is an answer too, kept until the next boot") {
+        on_disk.reset();
+        REQUIRE(cache.Get(PlanTitle, true, select) == nullptr);
+        on_disk = "third";
+        REQUIRE(cache.Get(PlanTitle, false, select) == nullptr);
+        REQUIRE(selections == 2);
+        REQUIRE(*cache.Get(PlanTitle, true, select) == "third");
+    }
+    SECTION("another title never gets this title's package") {
+        REQUIRE(*cache.Get(PlanTitle + 1, false, select) == "second");
+        REQUIRE(selections == 2);
+    }
+    SECTION("an error is not kept, nor is the package from before it") {
+        REQUIRE_THROWS(cache.Get(PlanTitle, true, []() -> std::optional<std::string> {
+            throw std::runtime_error{"malformed manifest"};
+        }));
+        REQUIRE(*cache.Get(PlanTitle, false, select) == "second");
+        REQUIRE(selections == 2);
+    }
 }
 
 TEST_CASE("DSMod rejected reload preserves the current manifest", "[dsmod][load-plan][reload]") {

@@ -505,13 +505,14 @@ public:
         return this->GetStackParameters().disable_count;
     }
 
-    void DisableDispatch(KernelCore& kernel) {
-        ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() >= 0);
+    // Both are only for the current thread.
+    void DisableDispatch([[maybe_unused]] KernelCore& kernel) {
+        ASSERT(this->GetDisableDispatchCount() >= 0);
         this->GetStackParameters().disable_count++;
     }
 
-    void EnableDispatch(KernelCore& kernel) {
-        ASSERT(GetCurrentThread(kernel).GetDisableDispatchCount() > 0);
+    void EnableDispatch([[maybe_unused]] KernelCore& kernel) {
+        ASSERT(this->GetDisableDispatchCount() > 0);
         this->GetStackParameters().disable_count--;
     }
 
@@ -919,7 +920,7 @@ private:
     bool m_resource_limit_release_hint{};
     bool m_is_kernel_address_key{};
     StackParameters m_stack_parameters{};
-    std::mutex m_context_guard{};
+    KContextGuard m_context_guard{};
 
     // For emulation
     std::shared_ptr<Common::Fiber> m_host_context{};

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <memory>
 
 #include <nlohmann/json.hpp>
 
@@ -357,7 +358,8 @@ struct SelectedLoadPlanPackage {
 // The package ModRuntime::Discover will select, when it carries a load plan. nullopt when there is
 // no package, it needs a newer runtime or it deliberately has no load_plan. JSON type errors
 // propagate to the caller.
-std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64 title_id) {
+std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackageUncached(System& system,
+                                                                     u64 title_id) {
     // Dual screen mode Off for this launch (SetCompanionsDisabledForLaunch, read once at boot):
     // no companion package is selected, so no guest load plan reaches the game either.
     if (CompanionsDisabledForLaunch()) {
@@ -433,11 +435,19 @@ std::optional<SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64
     return std::nullopt;
 }
 
+// refresh is set by LoadPlanTargetModule, the loader's first call of every boot (BootPackageCache).
+std::shared_ptr<const SelectedLoadPlanPackage> SelectLoadPlanPackage(System& system, u64 title_id,
+                                                                     bool refresh) {
+    static BootPackageCache<SelectedLoadPlanPackage> cache;
+    return cache.Get(title_id, refresh,
+                     [&] { return SelectLoadPlanPackageUncached(system, title_id); });
+}
+
 } // Anonymous namespace
 
 std::optional<std::string> LoadPlanTargetModule(System& system, u64 title_id) {
     try {
-        const auto selected = SelectLoadPlanPackage(system, title_id);
+        const auto selected = SelectLoadPlanPackage(system, title_id, true);
         if (!selected) {
             return std::nullopt;
         }
@@ -453,9 +463,9 @@ LoadPlanDiscovery DiscoverModLoadPlan(System& system, u64 title_id,
                                       const std::array<u8, 0x20>& build_id,
                                       std::string_view module_name,
                                       const LoadPlanLayout& layout) {
-    std::optional<SelectedLoadPlanPackage> selected;
+    std::shared_ptr<const SelectedLoadPlanPackage> selected;
     try {
-        selected = SelectLoadPlanPackage(system, title_id);
+        selected = SelectLoadPlanPackage(system, title_id, false);
     } catch (const nlohmann::json::exception& error) {
         // Only the default target reports it, once (see LoadPlanTargetModule).
         if (module_name != "main") {

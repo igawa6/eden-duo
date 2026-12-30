@@ -122,6 +122,9 @@ void DmaPusher::ProcessCommands(std::span<const CommandHeader> commands) {
             dma_state.method_count -= max_write;
             dma_state.is_last_call = true;
             index += max_write;
+        } else if (const size_t sunk = SinkMethods(commands.subspan(index)); sunk != 0) {
+            dma_state.dma_word_offset = u32((index + sunk - 1) * sizeof(u32));
+            index += sunk;
         } else if (dma_state.method_count) {
             auto const command_header = commands[index]; //can copy
             dma_state.dma_word_offset = u32(index * sizeof(u32));
@@ -164,6 +167,35 @@ void DmaPusher::ProcessCommands(std::span<const CommandHeader> commands) {
             index++;
         }
     }
+}
+
+size_t DmaPusher::SinkMethods(std::span<const CommandHeader> commands) {
+    // Only plain incrementing writes: the other modes change state after every word
+    if (dma_state.method_count == 0 || dma_state.non_incrementing || dma_increment_once ||
+        dma_state.method < non_puller_methods) {
+        return 0;
+    }
+    auto& engine = *subchannels[dma_state.subchannel];
+    const size_t limit = std::min<size_t>(dma_state.method_count, commands.size());
+    size_t count = 0;
+    while (count < limit && !engine.execution_mask[dma_state.method + count]) {
+        ++count;
+    }
+    if (count == 0) {
+        return 0;
+    }
+    auto& sink = engine.method_sink;
+    const size_t base = sink.size();
+    sink.resize(base + count);
+    auto* const out = sink.data() + base;
+    for (size_t i = 0; i < count; ++i) {
+        out[i] = {dma_state.method + u32(i), commands[i].argument};
+    }
+    // Leave the state as if the words had been processed one by one
+    dma_state.method += u32(count);
+    dma_state.method_count -= u32(count);
+    dma_state.is_last_call = dma_state.method_count == 0;
+    return count;
 }
 
 void DmaPusher::SetState(const CommandHeader& command_header) {

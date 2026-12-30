@@ -167,8 +167,12 @@ struct WordManager {
         };
         std::vector<std::pair<VAddr, u64>> ranges;
         IterateWords(offset, size, [&](size_t index, u64 mask) {
-            if (type == Type::GPU)
+            if (type == Type::GPU) {
                 mask &= ~untracked_words[index];
+            } else if (((state_words[index] | untracked_words[index]) & mask) == 0) {
+                // Nothing modified and everything tracked already: do not write the words back
+                return;
+            }
             const u64 word = state_words[index] & mask;
             if (clear) {
                 if (type == Type::CPU || type == Type::CachedCPU) {

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -99,6 +100,14 @@ protected:
     std::array<const ShaderInfo*, NUM_PROGRAMS> shader_infos{};
     bool last_shaders_valid = false;
 
+    /// Last shader found for a stage, valid while no shader is removed from the cache
+    struct StageLookup {
+        VAddr cpu_addr{};
+        u64 removal_count{};
+        const ShaderInfo* info{};
+    };
+    std::array<StageLookup, NUM_PROGRAMS> stage_lookups{};
+
 private:
     /// @brief Tries to obtain a cached shader starting in a given address
     /// @note Doesn't check for ranges, the given address has to be the start of the shader
@@ -146,6 +155,7 @@ private:
     Tegra::MaxwellDeviceMemoryManager& device_memory;
 
     mutable std::mutex lookup_mutex;
+    std::atomic<u64> removal_count{}; ///< Times shaders were removed from lookup_cache
     std::mutex invalidation_mutex;
 
     ::Common::unordered_map<u64, std::unique_ptr<Entry>> lookup_cache;

@@ -3201,6 +3201,7 @@ void ModRuntime::ReloadManifest() {
         current_page = manifest.pages.size() - 1;
     interact_groups_ready = false;
     map_groups_ready = false;
+    signature_widgets_page = ~size_t{0};
     map_draw_records.clear();
     {
         // Reset both halves of the map_records_mutex-guarded pair together.

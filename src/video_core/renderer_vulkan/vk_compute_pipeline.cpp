@@ -205,13 +205,15 @@ bool ComputePipeline::Configure(Tegra::Engines::KeplerCompute& kepler_compute,
         }
         return TexturePair(raw, via_header_index);
     }};
-    const auto add_image{[&](const auto& desc, bool blacklist) {
+    const auto add_image{[&](const auto& desc, bool blacklist,
+                                 std::optional<PixelFormat> storage_format = {}) {
         for (u32 index = 0; index < desc.count; ++index) {
             const auto handle{read_handle(desc, index)};
             views.push_back({
                 .index = handle.first,
                 .blacklist = blacklist,
                 .id = {},
+                .storage_format = storage_format.value_or(PixelFormat::Invalid),
             });
         }
     }};
@@ -231,7 +233,7 @@ bool ComputePipeline::Configure(Tegra::Engines::KeplerCompute& kepler_compute,
         }
     }
     for (const auto& desc : info.image_descriptors) {
-        add_image(desc, desc.is_written);
+        add_image(desc, desc.is_written, PixelFormatFromImageFormat(desc.format));
     }
     texture_cache.FillImageViews(std::span(views.data(), views.size()), true);
 

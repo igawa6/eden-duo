@@ -256,6 +256,9 @@ private:
 
     struct State {
         VkRenderPass renderpass{};
+        /// Render pass that requests for the active one compare against. A pass that began with a
+        /// clear runs a variant of its framebuffer's render pass, which draws can continue.
+        VkRenderPass requested_renderpass{};
         VkFramebuffer framebuffer{};
         VkExtent2D render_area = {0, 0};
         GraphicsPipeline* graphics_pipeline = nullptr;

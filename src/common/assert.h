@@ -23,12 +23,16 @@ void AssertFailSoftImpl();
 #define YUZU_NO_INLINE __attribute__((noinline))
 #endif
 
+// The condition is tested inline; only the failure path is an out of line call. Asserts sit in the
+// hottest loops of the emulator, so a passing one must cost no more than the test itself.
 #define ASSERT_MSG(_a_, ...)                                                                       \
-    ([&]() YUZU_NO_INLINE {                                                                         \
+    ([&]() {                                                                                       \
         auto&& assert_condition = (_a_);                                                           \
-        if (!(assert_condition)) [[unlikely]] {                                                   \
-            LOG_CRITICAL(Debug, __FILE__ ": assert " __VA_ARGS__);                                \
-            AssertFailSoftImpl();                                                                  \
+        if (!(assert_condition)) [[unlikely]] {                                                    \
+            [&]() YUZU_NO_INLINE {                                                                 \
+                LOG_CRITICAL(Debug, __FILE__ ": assert " __VA_ARGS__);                             \
+                AssertFailSoftImpl();                                                              \
+            }();                                                                                   \
         }                                                                                          \
     }())
 #define ASSERT(_a_) ASSERT_MSG(_a_, "{}", #_a_)

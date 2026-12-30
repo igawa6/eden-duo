@@ -699,6 +699,7 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
         }
         derived_order_list = list.data();
         derived_order_size = list.size();
+        derived_exprs.Reset();
         // Which values the post-tap pass must recompute.
         derived_volatile.assign(list.size(), 0);
         const auto is_volatile_key = [](const std::string& name) {
@@ -793,7 +794,8 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
         }
         return std::nullopt;
     };
-    const ExprLookup expr_lookup = lookup; // built once per pass, not per expression
+    const ExprLookup expr_lookup = lookup; // built once per pass, not per countdown
+    derived_exprs.Bind(list, snapshot);
     const auto publish = [&snapshot](const std::string& name, f64 v) {
         if (!std::isfinite(v)) {
             return;
@@ -911,14 +913,7 @@ void ModRuntime::EvaluateDerived(StateSnapshot& snapshot, bool volatile_only) {
             }
             if (d.expr_program) {
                 // Runtime 17. floor/round apply to the result like they do to terms.
-                if (auto v = EvaluateExpr(*d.expr_program, expr_lookup)) {
-                    if (d.floor) {
-                        *v = std::floor(*v);
-                    } else if (d.round) {
-                        *v = std::round(*v);
-                    }
-                    publish(d.name, *v);
-                }
+                derived_exprs.Update(i, d, snapshot);
                 continue;
             }
             if (d.IsMotion()) {

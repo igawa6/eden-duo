@@ -142,6 +142,10 @@ private:
     bool Step();
     void ProcessCommands(std::span<const CommandHeader> commands);
 
+    /// Queues the leading run of register writes that execute nothing on the bound engine.
+    /// @return Number of words consumed, 0 when the next word needs the regular path
+    size_t SinkMethods(std::span<const CommandHeader> commands);
+
     void SetState(const CommandHeader& command_header);
 
     void CallMethod(u32 argument);

@@ -29,10 +29,10 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <ankerl/unordered_dense.h>
 
 #include "common/common_types.h"
 #include "core/file_sys/vfs/vfs_types.h"
+#include "core/mods/mod_snapshot_map.h"
 #include "core/mods/mod_types_action.h"
 #include "core/mods/mod_types_composite.h"
 #include "core/mods/mod_types_guest.h"
@@ -201,12 +201,6 @@ struct Manifest {
 };
 
 /// Values sampled on one tick; published for the UI thread. Plain data, no locks needed.
-/// The per-tick value maps. Open addressing over one contiguous array (ankerl::unordered_dense,
-/// wyhash): the snapshot is rebuilt and read by name thousands of times per tick, and a node-based
-/// std::unordered_map spent that time in node allocation and pointer chasing.
-template <typename T>
-using SnapshotMap = ankerl::unordered_dense::map<std::string, T>;
-
 struct StateSnapshot {
     SnapshotMap<s64> ints;
     SnapshotMap<std::string> texts;

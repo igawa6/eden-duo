@@ -567,6 +567,10 @@ void ComposePageFade(std::span<u32> out, std::span<const u32> from, std::span<co
 
 /// Whether a PointGate is open against a snapshot (ints first, then floats; missing = 0).
 bool GateOpen(const PointGate& gate, const StateSnapshot& snapshot);
+/// Whether a Map widget showing `area` is a still picture: it draws the area's image (or the one
+/// its "image_bind" text names) and nothing on it moves by itself. Such a map is redrawn only when
+/// a value changes, not at the ~15 Hz animation rate (ModRuntime::IsPictureMapWidget).
+bool IsStillPictureMap(const Widget& widget, const MapArea& area, const StateSnapshot& snapshot);
 /// A published value by name: ints first, then floats.
 std::optional<f64> SnapshotNumber(const StateSnapshot& snapshot, const std::string& key);
 
@@ -795,6 +799,10 @@ std::array<s32, 4> WidgetPaintBounds(const Widget& widget, s32 x, s32 y, s32 rw,
 /// WidgetHidden with one point held open (a group sliding out keeps its gated widgets drawn).
 bool WidgetHiddenHolding(const Widget& widget, const StateSnapshot& snapshot,
                          const std::string& held_point);
+/// Whether every texel of a region of `image` (not null) is opaque (alpha 0xFF): what lets a static
+/// Image widget hide the widgets under it (RenderPage, static_occluders). False for a region that
+/// is empty or not entirely inside the image.
+bool ImageRegionOpaque(const std::shared_ptr<const Image>& image, s32 sx, s32 sy, s32 sw, s32 sh);
 /// The picture key an Image widget draws for this snapshot: `src`, else its `src_names` /
 /// `src_thresholds` / `src_format` pick from `value` (the widget's `bind` value), else its
 /// `src_bind` text mapped through the manifest's sprite_map (or a raw "module:" key). nullptr

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <utility>
 
 #include "common/assert.h"
 #include "common/bit_field.h"
@@ -29,8 +30,10 @@
 
 namespace Service::HID {
 
-NPad::NPad(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_)
-    : hid_core{hid_core_}
+NPad::NPad(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_,
+           std::function<void()> on_input_)
+    : on_input{std::move(on_input_)}
+    , hid_core{hid_core_}
     , service_context{service_context_}
     , npad_resource{hid_core_.kernel, service_context}
     , abstracted_pads{{
@@ -150,6 +153,12 @@ void NPad::ControllerUpdate(Kernel::KernelCore& kernel, Core::HID::ControllerTri
     if (type == Core::HID::ControllerTriggerType::All) {
         ControllerUpdate(kernel, Core::HID::ControllerTriggerType::Connected, controller_idx);
         ControllerUpdate(kernel, Core::HID::ControllerTriggerType::Battery, controller_idx);
+        return;
+    }
+    if (type == Core::HID::ControllerTriggerType::Button ||
+        type == Core::HID::ControllerTriggerType::Stick ||
+        type == Core::HID::ControllerTriggerType::Trigger) {
+        on_input();
         return;
     }
     // Only connection and battery changes concern the npad here. Motion arrives hundreds of

@@ -18,8 +18,10 @@
 // Not here: manifest parsing (mod_manifest.cpp), guest reads (mod_state.cpp), drawing and publish
 // (mod_redraw.cpp), native title modules (mod_module_host.cpp, mod_module_services.cpp).
 // Threads: the constructor and Initialize run on the thread that loads the title (System load).
-// Tick is a CoreTiming callback (the host timing thread in multi-core mode), so time spent in it
-// delays other timed events. This file takes view_mutex directly (the view_custom: values);
+// In multi-core mode the CoreTiming event only wakes "DSModTick", the thread Tick runs on: the timing
+// thread also raises the guest's vsync, and a tick that draws whole pages (a page transition) takes
+// longer than a frame. In single-core mode Tick runs inside the event. This file takes view_mutex
+// directly (the view_custom: values);
 // every other lock is taken inside the callees.
 
 #include <algorithm>
@@ -34,6 +36,7 @@
 #include "common/dsmod_dev_tools.h"
 #include "common/logging.h"
 #include "common/settings.h"
+#include "common/thread.h"
 #include "core/arm/debug.h"
 #include "core/core.h"
 #include "core/core_timing.h"
@@ -206,7 +209,12 @@ void ModRuntime::RefuseChangedProcess() {
 }
 
 ModRuntime::~ModRuntime() {
-    // Stop and join the redraw worker FIRST, before anything below tears down
+    // The tick goes first: it is what starts the redraw worker and hands it jobs.
+    if (event) {
+        core_timing.UnscheduleEvent(event);
+    }
+    StopTickThread();
+    // Then stop and join the redraw worker, before anything below tears down
     // state it might still be mid-render against (manifest, image_cache, the nx-asset state, ...).
     // std::jthread's own destructor would eventually do this too (it is the last-declared member,
     // so member teardown order alone would stop it before asset_cache_mutex/map_state_mutex/etc.
@@ -214,9 +222,6 @@ ModRuntime::~ModRuntime() {
     // late relative to ShutdownGameModule() below. Mirrors NxAssetState::Stop()'s same reasoning.
     StopRedrawWorker();
     DropFontPages(); // its loader reads through this runtime
-    if (event) {
-        core_timing.UnscheduleEvent(event);
-    }
     ShutdownGameModule();
     ReleaseHeldInputs();
     Core::HID::DSModPadGate::Reset(); // runtime 17: never leave the game's pad gated
@@ -297,9 +302,16 @@ void ModRuntime::Initialize() {
     event = Core::Timing::CreateEvent(
         "DSMod::Tick",
         [this](s64, std::chrono::nanoseconds) -> std::optional<std::chrono::nanoseconds> {
-            Tick();
+            if (tick_thread.joinable()) {
+                WakeTickThread();
+            } else {
+                Tick();
+            }
             return std::nullopt;
         });
+    if (system.IsMulticore()) {
+        tick_thread = std::jthread([this](std::stop_token stop) { TickThreadMain(stop); });
+    }
     core_timing.ScheduleLoopingEvent(ModTickNs, ModTickNs, event);
 #if EDEN_DSMOD_BUILD_DEV_TOOLS
     // Search tools and headless input drivers (dev-tools builds only).
@@ -535,6 +547,38 @@ void ModRuntime::DriveCmd() {
 #endif
 }
 
+void ModRuntime::WakeTickThread() {
+    {
+        std::scoped_lock lock{tick_mutex};
+        // Intervals are counted in ticks, so the ones that fall due during a long tick still run,
+        // as the timing queue did. Past the limit the host cannot keep up and they are dropped.
+        tick_pending = std::min(tick_pending + 1, MaxPendingTicks);
+    }
+    tick_cv.notify_one();
+}
+
+void ModRuntime::StopTickThread() {
+    if (tick_thread.joinable()) {
+        tick_thread.request_stop();
+        tick_thread.join();
+    }
+}
+
+void ModRuntime::TickThreadMain(std::stop_token stop) {
+    Common::SetCurrentThreadName("DSModTick");
+    Common::SetCurrentThreadPriority(Common::ThreadPriority::High);
+    Common::SetCurrentThreadToPerformanceCores();
+    system.RegisterHostThread(); // it reads kernel objects, as the timing thread does
+    std::unique_lock lock{tick_mutex};
+    while (tick_cv.wait(lock, stop, [this] { return tick_pending != 0; }) &&
+           !stop.stop_requested()) {
+        --tick_pending;
+        lock.unlock();
+        Tick();
+        lock.lock();
+    }
+}
+
 void ModRuntime::Tick() {
     if (!IsOwnerContext()) {
         RefuseChangedProcess();
@@ -728,14 +772,14 @@ void ModRuntime::Tick() {
             snapshot.ints[view_custom_keys(key)] =
                 (widget ? ViewAwayFromHome(view, *widget) : ViewAwayFromHome(view)) ? 1 : 0;
             // The view itself, for pages and (through PanZoomViewHostValue) modules.
-            snapshot.floats["@view_zoom:" + key] = view.zoom;
-            snapshot.floats["@view_pan_x:" + key] = view.pan_x;
-            snapshot.floats["@view_pan_y:" + key] = view.pan_y;
+            snapshot.floats[view_zoom_keys(key)] = view.zoom;
+            snapshot.floats[view_pan_x_keys(key)] = view.pan_x;
+            snapshot.floats[view_pan_y_keys(key)] = view.pan_y;
             // Runtime 25 (rt25 addition): the gesture's live finger, same publication. Absent
             // (no "@view_touch_x/y:" key) while no finger is down, like PanZoomViewHostValue;
             // "@view_touch_down:" always answers so a page/module can tell "no finger" from
             // "finger at 0,0".
-            snapshot.ints["@view_touch_down:" + key] = view.touch_down ? 1 : 0;
+            snapshot.ints[view_touch_down_keys(key)] = view.touch_down ? 1 : 0;
             if (view.touch_down) {
                 snapshot.floats["@view_touch_x:" + key] = view.touch_x;
                 snapshot.floats["@view_touch_y:" + key] = view.touch_y;
