@@ -1734,26 +1734,34 @@ size_t MarkerFrameAt(size_t frames, s32 frame_ms, u64 ms) {
     return static_cast<size_t>((ms / static_cast<u64>(std::max(1, frame_ms))) % frames);
 }
 
+bool IsStillPictureMap(const Widget& widget, const MapArea& area, const StateSnapshot& s) {
+    // The base picture is the area's own image or, runtime 14, the one a map "image_bind" text
+    // point names (GeometryMapDraw::FrameView: the bound picture overrides the area's). Either way
+    // the widget draws in image mode (no fog, no room pulse). Without the image_bind case a module
+    // that supplies the picture (Luminescent Platinum's town map) was treated as an animating
+    // geometry map: the whole page repainted at ~15 Hz while nothing on it moved.
+    bool has_picture = !area.image.empty();
+    if (const MapWidgetExtras* const mx = widget.map_extras.get();
+        !has_picture && mx != nullptr && !mx->image_bind.empty()) {
+        const auto t = s.texts.find(mx->image_bind);
+        has_picture = t != s.texts.end() && !t->second.empty();
+    }
+    // Nothing on it may be clocked: no static markers (uncollected items blink), no animated
+    // dynamic marker, no atlas player icon (it blinks) and no roaming actor (it breathes).
+    // Anything else keeps the conservative continuous redraw.
+    return has_picture && area.markers.empty() && !AreaMarkersAnimate(area, s) &&
+           widget.marker_icon.empty() && (widget.actor_x_bind.empty() || widget.actor_icon.empty());
+}
+
 bool ModRuntime::IsPictureMapWidget(const Widget& widget, const StateSnapshot& s) const {
-    // A fixed-area picture map has nothing that moves by itself: its view glides, fades and marker
-    // moves already change the signature (or invalidate it).
+    // A picture map has nothing that moves by itself: its view glides, fades and marker moves
+    // already change the signature (or invalidate it). The area is the one this tick's snapshot
+    // resolves to, exactly as the Map case does (the fixed "area" without area_bind/room_bind).
     if (widget.type != WidgetType::Map) {
         return false;
     }
-    if (widget.area_bind.empty() && widget.room_bind.empty()) {
-        const auto a = manifest.map_areas.find(widget.area);
-        return a != manifest.map_areas.end() && !a->second.image.empty() &&
-               !AreaMarkersAnimate(a->second, s);
-    }
-    // area_bind/room_bind: the area this tick's snapshot resolves to (exactly as the Map case
-    // does). It is a still picture when that area draws the game's image (image mode: no fog, no
-    // room pulse) and nothing on it is clocked: no static markers (uncollected items blink), no
-    // atlas player icon (it blinks) and no roaming actor (it breathes). Anything else keeps the
-    // conservative continuous redraw.
     const auto a = manifest.map_areas.find(ResolveMapArea(widget, s));
-    return a != manifest.map_areas.end() && !a->second.image.empty() && a->second.markers.empty() &&
-           !AreaMarkersAnimate(a->second, s) &&
-           widget.marker_icon.empty() && (widget.actor_x_bind.empty() || widget.actor_icon.empty());
+    return a != manifest.map_areas.end() && IsStillPictureMap(widget, a->second, s);
 }
 
 std::string ModRuntime::ResolveMapArea(const Widget& w, const StateSnapshot& s) const {
