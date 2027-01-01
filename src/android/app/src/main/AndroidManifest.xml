@@ -36,6 +36,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
          chosen app on the second screen, and list launcher apps for the picker. -->
     <uses-permission android:name="android.permission.REORDER_TASKS" />
 
+    <!-- Eden Duo: a frontend that shows and hides the companion asks for this (CompanionControlProvider); `pm grant` gives it. -->
+    <permission
+        android:name="${applicationId}.permission.CONTROL_COMPANION"
+        android:protectionLevel="dangerous" />
+
     <queries>
         <intent>
             <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
@@ -155,6 +160,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <service android:name="org.yuzu.yuzu_emu.utils.ForegroundService" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keep emulation running in background"/>
         </service>
+
+        <!-- Eden Duo: a frontend shows and hides the running game's companion (CompanionControlProvider). -->
+        <provider
+            android:name=".duo.CompanionControlProvider"
+            android:authorities="${applicationId}.control"
+            android:exported="true"
+            android:permission="${applicationId}.permission.CONTROL_COMPANION" />
 
         <provider
             android:name=".features.DocumentProvider"

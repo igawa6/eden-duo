@@ -79,10 +79,18 @@ class CompanionToggleState {
         hiddenByUser = true
     }
 
-    /** One toggle at [nowMs] (a monotonic clock); applies the outcome to [hiddenByUser]. */
-    fun toggle(nowMs: Long, window: CompanionWindow, hasSecondScreen: Boolean): CompanionToggleOutcome {
+    /**
+     * One toggle at [nowMs] (a monotonic clock); applies the outcome to [hiddenByUser]. A toggle too close to the
+     * last one is ignored unless [debounce] is false: a frontend's show or hide has to take effect.
+     */
+    fun toggle(
+        nowMs: Long,
+        window: CompanionWindow,
+        hasSecondScreen: Boolean,
+        debounce: Boolean = true
+    ): CompanionToggleOutcome {
         val last = lastToggleAt
-        if (last != null && nowMs - last < DEBOUNCE_MS) return CompanionToggleOutcome.IGNORED
+        if (debounce && last != null && nowMs - last < DEBOUNCE_MS) return CompanionToggleOutcome.IGNORED
         lastToggleAt = nowMs
         val outcome = decide(window, hasSecondScreen, hiddenByUser)
         when (outcome) {

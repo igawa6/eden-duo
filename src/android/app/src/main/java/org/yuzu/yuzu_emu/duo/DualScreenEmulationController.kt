@@ -8,6 +8,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import androidx.fragment.app.Fragment
 import org.yuzu.yuzu_emu.NativeLibrary
@@ -85,6 +86,8 @@ class DualScreenEmulationController(
     private companion object {
         const val AUX_RETRY_DELAY_MS = 300L
         const val IDLE_RECHECK_ATTEMPTS = 20 // x AUX_RETRY_DELAY_MS
+        const val AVAILABILITY_CHECK_DELAY_MS = 500L
+        const val AVAILABILITY_CHECK_ATTEMPTS = 40 // x AVAILABILITY_CHECK_DELAY_MS
     }
 
     // DSMod: second-screen Presentation. It lives from onStart to onStop, so it stays up while the
@@ -132,6 +135,12 @@ class DualScreenEmulationController(
     // Eden Duo companion toggle (CompanionToggle): hidden by the user for this game session.
     // While hidden nothing shows the window automatically -- showAuxPresentation is the one gate.
     private val toggleState = CompanionToggleState()
+    // A frontend launched the game with its companion hidden (CompanionControlRules.EXTRA_COMPANION): read once.
+    private var launchHiddenRead = false
+    // The companion's loaded state as the frontends were last told (CompanionControlProvider).
+    private var availabilityNotified = Int.MIN_VALUE
+    private var availabilityChecksLeft = 0
+    private val availabilityCheck = Runnable { checkAvailability() }
     private val auxRetry = Runnable { if (auxWanted) showAuxPresentation() }
     private val auxDisplayStates = HashMap<Int, Int>()
     private val auxDisplayListener = object : DisplayManager.DisplayListener {
@@ -270,6 +279,8 @@ class DualScreenEmulationController(
 
     /** The game finished booting. */
     fun onEmulationStarted() {
+        availabilityChecksLeft = AVAILABILITY_CHECK_ATTEMPTS
+        checkAvailability()
         idleRecheckLeft = IDLE_RECHECK_ATTEMPTS
         noCompanionApplied = noCompanionNow()
         modeApplied = resolvedMode()
@@ -305,6 +316,7 @@ class DualScreenEmulationController(
 
     fun onStart() {
         auxWanted = true
+        applyLaunchHidden()
         CompanionToggle.register(this)
         displayManager()?.let { dm ->
             auxDisplayStates.clear()
@@ -317,6 +329,7 @@ class DualScreenEmulationController(
 
     fun onStop() {
         auxWanted = false
+        auxHandler.removeCallbacks(availabilityCheck)
         auxHandler.removeCallbacks(auxRetry)
         auxHandler.removeCallbacks(idleRecheck)
         displayManager()?.unregisterDisplayListener(auxDisplayListener)
@@ -420,6 +433,7 @@ class DualScreenEmulationController(
         dismissAuxPresentation()
         AuxCompanionActivity.dismiss(fragment)
         hooks.pushLayout()
+        CompanionToggle.notifyControlChanged()
     }
 
     /**
@@ -437,6 +451,7 @@ class DualScreenEmulationController(
         ejectPending = false
         auxWanted = false
         auxHandler.removeCallbacks(auxRetry)
+        auxHandler.removeCallbacks(availabilityCheck)
         auxHandler.removeCallbacks(idleRecheck)
         dismissAuxPresentation()
         AuxCompanionActivity.dismiss(fragment)
@@ -464,9 +479,9 @@ class DualScreenEmulationController(
      * screen" always exists for this purpose (the pane shares the game's own window), so unlike
      * Physical this never reports [CompanionToggleOutcome.NO_SECOND_SCREEN].
      */
-    fun toggleCompanion(nowMs: Long): CompanionToggleOutcome {
+    fun toggleCompanion(nowMs: Long, debounce: Boolean = true): CompanionToggleOutcome {
         if (isSimulatedActive()) {
-            val outcome = toggleState.toggle(nowMs, windowState(), hasSecondScreen = true)
+            val outcome = toggleState.toggle(nowMs, windowState(), hasSecondScreen = true, debounce = debounce)
             Log.info("[EmulationFragment] DSMod: companion toggle (Simulated): $outcome")
             if (outcome == CompanionToggleOutcome.HIDDEN || outcome == CompanionToggleOutcome.SHOWN) {
                 hooks.pushLayout()
@@ -474,7 +489,7 @@ class DualScreenEmulationController(
             return outcome
         }
         val game = emulationActivity() ?: fragment.activity
-        val outcome = toggleState.toggle(nowMs, windowState(), game != null && hasSecondScreen(game))
+        val outcome = toggleState.toggle(nowMs, windowState(), game != null && hasSecondScreen(game), debounce)
         Log.info("[EmulationFragment] DSMod: companion toggle: $outcome")
         when (outcome) {
             CompanionToggleOutcome.HIDDEN -> {
@@ -496,6 +511,52 @@ class DualScreenEmulationController(
             else -> Unit
         }
         return outcome
+    }
+
+    /** What a frontend is told about this game's companion. Main thread. */
+    fun controlStatus(): CompanionControlRules.Status {
+        val game = emulationActivity() ?: fragment.activity
+        val running = emulationStarted()
+        val window = windowState()
+        val secondScreen = isSimulatedActive() || (game != null && hasSecondScreen(game))
+        val idle = NativeLibrary.isCompanionIdle()
+        Log.info(
+            "[CompanionControl] status inputs: running=$running window=$window secondScreen=$secondScreen " +
+                "idle=$idle hidden=${toggleState.hiddenByUser}"
+        )
+        return CompanionControlRules.status(running, window, secondScreen, idle, toggleState.hiddenByUser)
+    }
+
+    /** A frontend's show or hide: true when the companion is in the state asked for. Main thread. */
+    fun setCompanionHidden(hidden: Boolean): Boolean {
+        if (!CompanionControlRules.needsToggle(hidden, toggleState.hiddenByUser)) return true
+        val outcome = toggleCompanion(SystemClock.uptimeMillis(), debounce = false)
+        return outcome == CompanionToggleOutcome.HIDDEN || outcome == CompanionToggleOutcome.SHOWN
+    }
+
+    /** The game was launched with its companion hidden: it stays down until a frontend or the user shows it. */
+    private fun applyLaunchHidden() {
+        if (launchHiddenRead) return
+        launchHiddenRead = true
+        val extra = emulationActivity()?.intent?.getStringExtra(CompanionControlRules.EXTRA_COMPANION)
+        if (CompanionControlRules.launchedHidden(extra)) toggleState.forceHidden()
+    }
+
+    /**
+     * Tells the frontends when the companion finishes loading (or turns out to be the idle page), which is after
+     * the game starts: asked again shortly, a bounded number of times, until the answer is known.
+     */
+    private fun checkAvailability() {
+        auxHandler.removeCallbacks(availabilityCheck)
+        val idle = NativeLibrary.isCompanionIdle()
+        if (idle != availabilityNotified) {
+            availabilityNotified = idle
+            CompanionToggle.notifyControlChanged()
+        }
+        val known = idle == CompanionControlRules.COMPANION_IN_USE || idle == 1
+        if (!known && availabilityChecksLeft-- > 0) {
+            auxHandler.postDelayed(availabilityCheck, AVAILABILITY_CHECK_DELAY_MS)
+        }
     }
 
     private fun windowState(): CompanionWindow {
